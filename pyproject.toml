@@ -1,0 +1,33 @@
+[project]
+name = "auto-dubscript-sheet"
+version = "0.1.0"
+requires-python = ">=3.11,<3.12"
+dependencies = [
+    "coloredlogs==15.0.1",
+    "einops==0.8.2",
+    "fastapi==0.115.14",
+    "flatbuffers==25.12.19",
+    "imageio-ffmpeg==0.6.0",
+    "lxml==5.4.0",
+    "numpy==1.26.4",
+    "omegaconf==2.4.0",
+    "openpyxl==3.1.5",
+    "panns-inference==0.1.1",
+    "protobuf==7.36.2",
+    "pydantic==2.14.4",
+    "pypdf==7.2.0",
+    "python-multipart==0.0.20",
+    "requests==2.32.3",
+    "soundfile==0.12.1",
+    "speechbrain==1.0.3",
+    "torch==2.2.2",
+    "torchaudio==2.2.2",
+    "transformers==4.45.2",
+    "uvicorn==0.34.3",
+]
+
+[dependency-groups]
+dev = [
+    "pyflakes==4.1.0",
+    "pytest==8.4.1",
+]

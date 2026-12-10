@@ -13,8 +13,7 @@
 ### 준비물 체크
 | | 필요한 것 | 없으면 |
 |---|---|---|
-| ☐ | Mac (macOS 12 이상, 인텔·애플 실리콘 모두 OK) | — |
-| ☐ | **파이썬 3.11** | [python.org](https://www.python.org/downloads/release/python-3119/) 맨 아래 **macOS 64-bit universal2 installer** 받아 설치 (3.12·3.13은 안 돼요) |
+| ☐ | Mac (macOS 12 이상, 인텔·애플 실리콘) | macOS 12에서는 `realpath`도 필요해요. Homebrew를 쓰면 `brew install coreutils`로 설치하세요. [uv의 macOS 지원 안내](https://docs.astral.sh/uv/reference/policies/platforms/#macos-versions) |
 | ☐ | **Claude 유료 구독** (Pro 이상) 계정 | 회사에 요청. 무료 플랜은 안 돼요 |
 | ☐ | **GitHub 계정** + 저장소 초대 수락 | 초대 메일의 **Join** 클릭 |
 | ☐ | **Groq 계정** (무료) | [console.groq.com](https://console.groq.com) 가입. 키는 설치 중에 만들어요 |
@@ -46,17 +45,17 @@ git clone https://github.com/jwtool-anai-dev/jw-tool.git && cd jw-tool
 
 ### ③ 설치 스크립트 실행
 ```bash
-./처음설치.command
+bash 처음설치.command
 ```
 화면 안내대로 따라가면 돼요. 직접 할 일은 **키 붙여넣기 한 번**뿐이에요.
-1. 파이썬, 패키지, 소리 모델은 자동이에요 (10분 정도).
+1. 설치 스크립트가 uv를 준비하고 Python 3.11 환경을 만들어요. `uv.lock`에 기록된 패키지와 소리 모델도 받아요 (10분 정도).
 2. Claude 로그인을 확인해요. ✗가 나오면 ①을 다시 하세요.
 3. **Groq 키:** 브라우저에 Groq 키 페이지가 자동으로 열려요.
    - **Create API Key** → 이름은 아무거나(예: `jwtool`) → 나온 키(`gsk_`로 시작)를 **복사**
    - Mac에 뜬 "JWTool 연결" 창에 **⌘V로 붙여넣고 저장**
    - 키는 Mac 키체인에만 저장돼요. 파일이나 채팅에 붙여넣지 마세요.
 4. Gemini는 물어보면 **엔터(=안 함)**를 눌러도 돼요.
-5. 시험 125개가 돌고 마지막에 결과 표가 나와요.
+5. 자동 테스트가 끝나면 결과 표가 나와요.
 
 ```
 ──────── 설치 결과 ────────
@@ -66,7 +65,7 @@ git clone https://github.com/jwtool-anai-dev/jw-tool.git && cd jw-tool
   Gemini 키       – (선택, 건너뜀)
   시험            ✓
 ```
-**✓ 세 개(Claude, Groq, 시험)면 설치 끝이에요.** ✗가 있으면 안내대로 고치고 `./처음설치.command`를 다시 실행하세요. 끝난 단계는 금방 지나가요.
+**✓ 세 개(Claude, Groq, 시험)면 설치 끝이에요.** ✗가 있으면 안내대로 고치고 `bash 처음설치.command`를 다시 실행하세요. 끝난 단계는 금방 지나가요.
 
 ### ④ 실행
 ```bash
@@ -81,16 +80,15 @@ Finder에서 `JW TOOL 실행.command`를 더블클릭해도 돼요.
 ### 막힐 때
 | 증상 | 해결 |
 |---|---|
-| `파이썬 3.11이 없어요` | python.org에서 **3.11.x** 설치 후 다시 실행 |
-| `패키지 설치 실패` | 인터넷, 회사 방화벽, VPN 확인 후 다시 실행 |
+| uv 또는 파이썬·패키지 설치 실패 | 인터넷, 회사 방화벽, VPN을 확인한 뒤 `bash 처음설치.command`를 다시 실행 |
 | Claude 로그인 ✗ | 새 터미널에서 `claude auth login` |
-| Groq 키 ✗ / `키 형식이 아니에요` | 키 전체(`gsk_…`)를 다시 복사해서 `.venv/bin/python -m ct.setup --reset --only groq` |
-| 화면 왼쪽 아래 빨간 점 | 터미널에서 `.venv/bin/python -m ct.setup --check` → 실패한 키만 위처럼 다시 등록 |
+| Groq 키 ✗ / `키 형식이 아니에요` | 키 전체(`gsk_…`)를 다시 복사해서 `uv run --locked python -m ct.setup --reset --only groq` |
+| 화면 왼쪽 아래 빨간 점 | 터미널에서 `uv run --locked python -m ct.setup --check` → 실패한 키만 위처럼 다시 등록 |
 | "개발자를 확인할 수 없음" 창 | Finder에서 파일 **우클릭 → 열기**, 또는 터미널에서 실행 |
 | `Address already in use` | 툴이 이미 켜져 있어요. 다른 터미널 창을 닫고 다시 실행 |
 | 시험 ✗ | 결과 화면을 캡처해서 개발 채널에 공유 |
 
-명령줄로 한 회차를 돌릴 수도 있어요: `.venv/bin/python -m ct.run --show <작품> --ep <번호> --video <영상> [--template <xlsx>]`
+명령줄로 한 회차를 돌릴 수도 있어요: `uv run --locked python -m ct.run --show <작품> --ep <번호> --video <영상> [--template <xlsx>]`
 
 ---
 
@@ -213,7 +211,8 @@ Finder에서 `JW TOOL 실행.command`를 더블클릭해도 돼요.
 | `ct/web.py`, `ct/web_static/` | 웹 화면 (FastAPI + 순수 JS) |
 | `ct/*.py` | 단계별 모듈 (위 표의 파일 이름 참고) |
 | `rules/` | 언어별 공통 말투·검사 규칙 |
-| `tests/` | 시험 125개. 가짜 작품 카드로 돌고, API는 호출하지 않아요 → `.venv/bin/python -m pytest -q` |
+| `tests/` | 가짜 작품 카드로 실행하는 테스트 → `uv run --locked python -m pytest -q` |
+| `pyproject.toml`, `uv.lock` | Python 버전과 의존성 설정, 설치할 패키지 버전 기록. 저장소 루트에서 `uv sync --locked`로 개발 환경을 설치해요 |
 | `tools/ocr` | macOS Vision 글자 인식 (원본 `ocr.swift`, 인텔·애플 실리콘 겸용) |
 | 폴더 밖 | 키: 키체인 · 소리 모델: `~/panns_data/` · 사용량 장부: `~/.jwtool/` · 화자 모델: `models/ecapa/` (첫 사용 때 자동으로 받아요) |
 

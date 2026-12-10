@@ -1,8 +1,8 @@
 """Run the pipeline for one episode. Each step caches its output under jobs/EPxx/, so reruns resume.
 
-    python -m ct.run --show <작품> --ep 2 --video 영상.mp4 --template 템플릿.xlsx --en-srt 영어자막.srt
-    python -m ct.run --ep 2 ... --until asr         # stop after a step (inputs | audio | asr | attach | speaker | translate)
-    python -m ct.run --ep 2 ... --gemini            # also cross-check uncertain speakers with Gemini (slow)
+    uv run --locked python -m ct.run --show <작품> --ep 2 --video 영상.mp4 --template 템플릿.xlsx --en-srt 영어자막.srt
+    uv run --locked python -m ct.run --ep 2 ... --until asr         # stop after a step (inputs | audio | asr | attach | speaker | translate)
+    uv run --locked python -m ct.run --ep 2 ... --gemini            # also cross-check uncertain speakers with Gemini (slow)
 """
 
 import argparse

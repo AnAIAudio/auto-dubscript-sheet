@@ -191,7 +191,7 @@ def run(job, attached, speakers, translated, only_rows=None, log=print, key=None
     job = Path(job)
     key = key or keys.get("gemini")
     if not key:
-        raise RuntimeError("Gemini 키가 없어요. `python -m ct.setup`으로 먼저 연결하세요.")
+        raise RuntimeError("Gemini 키가 없어요. `uv run --locked python -m ct.setup`으로 먼저 연결하세요.")
     limiter = limiter or Limiter(log=log)
     refs = references(job, log)
     level = {s["n"]: s["level"] for s in speakers}

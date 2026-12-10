@@ -164,7 +164,7 @@ def run(chunks, folder, *, key=None, limiter=None, session=requests, log=print, 
     folder.mkdir(parents=True, exist_ok=True)
     key = key or keys.get("groq")
     if not key:
-        raise RuntimeError("Groq 키가 없어요. `python -m ct.setup`으로 먼저 연결하세요.")
+        raise RuntimeError("Groq 키가 없어요. `uv run --locked python -m ct.setup`으로 먼저 연결하세요.")
     limiter = limiter or Limiter(log=log)
     raws, api_calls, started = [], 0, time.monotonic()
     for chunk in chunks:

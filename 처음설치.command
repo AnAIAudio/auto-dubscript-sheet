@@ -1,28 +1,26 @@
 #!/bin/bash
 # JW TOOL 처음 설치 (Mac 한 대에 한 번 · 몇 번 다시 돌려도 안전해요)
-# 터미널에서:  ./처음설치.command
+# 터미널에서:  bash 처음설치.command
 # 순서: 파이썬 3.11 → 패키지 → 소리 모델 → Claude 로그인 확인 → API 키(Groq 필수, Gemini 선택) → 시험 → 결과 요약
 cd "$(dirname "$0")" || exit 1
 pause() { read -n 1 -s -r -p "아무 키나 누르면 닫혀요."; echo; }
-stop() { echo; echo "!! $1"; echo "   고친 뒤 ./처음설치.command 를 다시 실행하면 이어서 해요."; pause; exit 1; }
+stop() { echo; echo "!! $1"; echo "   고친 뒤 bash 처음설치.command 를 다시 실행하면 이어서 해요."; pause; exit 1; }
 CLAUDE_OK="✗"; GROQ_OK="✗"; GEMINI_OK="– (선택, 건너뜀)"; TEST_OK="✗"
 
 [ "$(uname)" = "Darwin" ] || stop "이 툴은 macOS 전용이에요."
 xattr -dr com.apple.quarantine . 2>/dev/null || true      # ZIP으로 받은 경우 맥 보안 표시 지우기
 
-# ── 1. 파이썬 3.11 ─────────────────────────────────────────────
-PY=""
-for p in python3.11 /opt/homebrew/bin/python3.11 /usr/local/bin/python3.11 /Library/Frameworks/Python.framework/Versions/3.11/bin/python3.11; do
-  if command -v "$p" >/dev/null 2>&1; then PY="$(command -v "$p")"; break; fi
-done
-[ -n "$PY" ] || stop "파이썬 3.11이 없어요. https://www.python.org/downloads/macos/ 에서 3.11.x 설치 파일(macOS 64-bit universal2)을 받아 설치하거나, Homebrew가 있으면: brew install python@3.11"
-echo "[1/6] 파이썬 OK: $("$PY" --version)"
+# ── 1. uv ──────────────────────────────────────────────────────
+export PATH="$PATH:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/opt/homebrew/opt/coreutils/libexec/gnubin:/usr/local/opt/coreutils/libexec/gnubin"
+echo "[1/6] uv 확인"
+if ! command -v uv >/dev/null 2>&1; then
+  (set -o pipefail; curl -LsSf https://astral.sh/uv/install.sh | UV_INSTALL_DIR="$HOME/.local/bin" sh) \
+    || stop "uv를 설치하지 못했어요. 인터넷 연결을 확인해 주세요."
+fi
 
 # ── 2. 패키지 ───────────────────────────────────────────────────
-[ -x .venv/bin/python ] || "$PY" -m venv .venv || stop ".venv를 만들지 못했어요."
-echo "[2/6] 패키지 설치 중 (처음엔 10분 정도, 약 1.5GB)…"
-.venv/bin/python -m pip install -q --upgrade pip && .venv/bin/python -m pip install -q -r requirements.txt \
-  || stop "패키지 설치 실패. 인터넷(회사 방화벽·VPN)을 확인해 주세요."
+echo "[2/6] 파이썬 3.11과 패키지 설치 중 (처음엔 10분 정도, 약 1.5GB)…"
+uv sync --locked || stop "파이썬·패키지 설치 실패. 위 오류와 인터넷 연결을 확인해 주세요."
 echo "      패키지 OK"
 
 # ── 3. 소리 모델 (PANNs, 327MB) ────────────────────────────────
@@ -45,7 +43,7 @@ chmod +x tools/ocr "JW TOOL 실행.command" 2>/dev/null || true
 
 # ── 4. Claude 로그인 확인 (설치·로그인 여부만 보고, 사용량은 안 써요) ──
 echo "[4/6] Claude 확인"
-CLAUDE_STATE=$(.venv/bin/python - <<'PYEOF' 2>/dev/null
+CLAUDE_STATE=$(uv run --locked python - <<'PYEOF' 2>/dev/null
 import json, subprocess
 from ct import claude_cli
 try:
@@ -72,20 +70,20 @@ esac
 # ── 5. API 키 → macOS 키체인 ───────────────────────────────────
 echo "[5/6] API 키"
 echo "      Groq(필수): 브라우저에 키 페이지가 열려요 → Create API Key → 복사(gsk_로 시작) → 뜨는 창에 붙여넣기(⌘V) → 저장"
-if .venv/bin/python -m ct.setup --only groq; then GROQ_OK="✓"; else
-  echo "      ! Groq 키가 없거나 연결 실패. 나중에:  .venv/bin/python -m ct.setup --reset --only groq"; fi
-if .venv/bin/python -m ct.setup --only gemini --check >/dev/null 2>&1; then GEMINI_OK="✓"; echo "      Gemini 키 OK"
+if uv run --locked python -m ct.setup --only groq; then GROQ_OK="✓"; else
+  echo "      ! Groq 키가 없거나 연결 실패. 나중에:  uv run --locked python -m ct.setup --reset --only groq"; fi
+if uv run --locked python -m ct.setup --only gemini --check >/dev/null 2>&1; then GEMINI_OK="✓"; echo "      Gemini 키 OK"
 else
   read -r -p "      Gemini 키(선택, 애매한 줄 교차 확인용)도 등록할까요? [y/N] " yn
   if [ "$yn" = "y" ] || [ "$yn" = "Y" ]; then
     echo "      키 페이지에서 Create API key → 복사(AIza로 시작) → 뜨는 창에 붙여넣기(⌘V) → 저장"
-    .venv/bin/python -m ct.setup --only gemini && GEMINI_OK="✓"
+    uv run --locked python -m ct.setup --only gemini && GEMINI_OK="✓"
   fi
 fi
 
 # ── 6. 시험 ─────────────────────────────────────────────────────
-echo "[6/6] 시험 125개 (1분 정도, API는 안 써요)"
-if .venv/bin/python -m pytest -q -p no:cacheprovider; then TEST_OK="✓"; fi
+echo "[6/6] 자동 테스트 실행 (1분 정도, API는 안 써요)"
+if uv run --locked python -m pytest -q -p no:cacheprovider; then TEST_OK="✓"; fi
 
 echo
 echo "──────── 설치 결과 ────────"

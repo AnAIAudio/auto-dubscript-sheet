@@ -1,9 +1,9 @@
 """API 연결 마법사.
 
-    python -m ct.setup            # 없는 키만 등록하고 두 API 연결 시험
-    python -m ct.setup --check    # 등록 없이 연결 시험만
-    python -m ct.setup --reset    # 저장된 키를 지우고 다시 등록
-    python -m ct.setup --only gemini   # 한 서비스만
+    uv run --locked python -m ct.setup            # 없는 키만 등록하고 두 API 연결 시험
+    uv run --locked python -m ct.setup --check    # 등록 없이 연결 시험만
+    uv run --locked python -m ct.setup --reset    # 저장된 키를 지우고 다시 등록
+    uv run --locked python -m ct.setup --only gemini   # 한 서비스만
 """
 
 import argparse

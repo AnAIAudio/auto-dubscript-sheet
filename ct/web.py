@@ -1,6 +1,6 @@
-"""Local web screen for the pipeline:  .venv/bin/python -m ct.web  →  http://127.0.0.1:8790
+"""Local web screen for the pipeline:  uv run --locked python -m ct.web  →  http://127.0.0.1:8790
 
-One flow only: drop files → the engine (python -m ct.run) runs in the background → download + review.
+One flow only: drop files → the engine (ct.run) runs in the background → download + review.
 The screen never re-implements a pipeline step; it starts ct.run and reads its log and outputs.
 """
 
@@ -278,7 +278,7 @@ def status():
         services = {}
         for name, check in (("groq", check_groq), ("gemini", check_gemini)):
             key = keys.get(name)
-            ok, detail = check(key) if key else (False, "키 없음 (python -m ct.setup)")
+            ok, detail = check(key) if key else (False, "키 없음 (uv run --locked python -m ct.setup)")
             services[name] = {"ok": ok, "detail": detail}
         try:
             services["claude"] = {"ok": True, "detail": Path(claude_cli.executable()).parts[-6]}
