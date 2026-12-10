@@ -1,10 +1,10 @@
 #!/bin/bash
 # auto-dubscript-sheet 처음 설치 (Mac 한 대에 한 번 · 몇 번 다시 돌려도 안전해요)
-# 터미널에서:  bash 처음설치.command
+# 터미널에서:  bash setup.command
 # 순서: 파이썬 3.11 → 패키지 → 소리 모델 → Claude 로그인 확인 → API 키(Groq 필수, Gemini 선택) → 시험 → 결과 요약
 cd "$(dirname "$0")" || exit 1
 pause() { read -n 1 -s -r -p "아무 키나 누르면 닫혀요."; echo; }
-stop() { echo; echo "!! $1"; echo "   고친 뒤 bash 처음설치.command 를 다시 실행하면 이어서 해요."; pause; exit 1; }
+stop() { echo; echo "!! $1"; echo "   고친 뒤 bash setup.command를 다시 실행하면 이어서 해요."; pause; exit 1; }
 CLAUDE_OK="✗"; GROQ_OK="✗"; GEMINI_OK="– (선택, 건너뜀)"; TEST_OK="✗"
 
 [ "$(uname)" = "Darwin" ] || stop "이 툴은 macOS 전용이에요."
@@ -39,7 +39,7 @@ get_model "Cnn14_DecisionLevelMax_mAP=0.385.pth" \
 get_model "class_labels_indices.csv" \
   "http://storage.googleapis.com/us_audioset/youtube_corpus/v1/csv/class_labels_indices.csv" \
   cdd1049833c4b86127c2773ac0d14a2754b6a6d0d1798002ed5c66e699708429
-chmod +x tools/ocr "auto-dubscript-sheet 실행.command" 2>/dev/null || true
+chmod +x tools/ocr start.command 2>/dev/null || true
 
 # ── 4. Claude 로그인 확인 (설치·로그인 여부만 보고, 사용량은 안 써요) ──
 echo "[4/6] Claude 확인"
@@ -94,7 +94,7 @@ echo "  Gemini 키       $GEMINI_OK"
 echo "  시험            $TEST_OK"
 echo "───────────────────────────"
 if [ "$CLAUDE_OK$GROQ_OK$TEST_OK" = "✓✓✓" ]; then
-  echo "준비 끝. 'auto-dubscript-sheet 실행.command'를 더블클릭(또는 ./\"auto-dubscript-sheet 실행.command\")하면 툴이 열려요."
+  echo "준비 끝. 'start.command'를 더블클릭(또는 ./start.command)하면 툴이 열려요."
 else
   echo "✗ 항목을 위 안내대로 고친 뒤 이 파일을 다시 실행하세요. 끝난 단계는 금방 지나가요."
 fi

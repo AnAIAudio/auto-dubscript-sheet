@@ -45,7 +45,7 @@ git clone https://github.com/AnAIAudio/auto-dubscript-sheet.git && cd auto-dubsc
 
 ### ③ 설치 스크립트 실행
 ```bash
-bash 처음설치.command
+bash setup.command
 ```
 화면 안내대로 따라가면 돼요. 직접 할 일은 **키 붙여넣기 한 번**뿐이에요.
 1. 설치 스크립트가 uv를 준비하고 Python 3.11 환경을 만들어요. `uv.lock`에 기록된 패키지와 소리 모델도 받아요 (10분 정도).
@@ -65,14 +65,14 @@ bash 처음설치.command
   Gemini 키       – (선택, 건너뜀)
   시험            ✓
 ```
-**✓ 세 개(Claude, Groq, 시험)면 설치 끝이에요.** ✗가 있으면 안내대로 고치고 `bash 처음설치.command`를 다시 실행하세요. 끝난 단계는 금방 지나가요.
+**✓ 세 개(Claude, Groq, 시험)면 설치 끝이에요.** ✗가 있으면 안내대로 고치고 `bash setup.command`를 다시 실행하세요. 끝난 단계는 금방 지나가요.
 
 ### ④ 실행
 ```bash
-./"auto-dubscript-sheet 실행.command"
+./start.command
 ```
 브라우저에 **http://127.0.0.1:8790** 이 열려요. 터미널 창을 닫으면 툴도 꺼져요.
-Finder에서 `auto-dubscript-sheet 실행.command`를 더블클릭해도 돼요.
+Finder에서 `start.command`를 더블클릭해도 돼요.
 - 왼쪽 아래에 **Groq·Claude 초록 점**이 보이면 API 연결이 정상이에요.
 - 첫 작품은 왼쪽 위 **🤖 에이전트**에서 제목을 넣어 시작해요.
 - 첫 회차를 돌릴 때 화자 모델(85MB)을 한 번 자동으로 받아요.
@@ -80,7 +80,7 @@ Finder에서 `auto-dubscript-sheet 실행.command`를 더블클릭해도 돼요.
 ### 막힐 때
 | 증상 | 해결 |
 |---|---|
-| uv 또는 파이썬·패키지 설치 실패 | 인터넷, 회사 방화벽, VPN을 확인한 뒤 `bash 처음설치.command`를 다시 실행 |
+| uv 또는 파이썬·패키지 설치 실패 | 인터넷, 회사 방화벽, VPN을 확인한 뒤 `bash setup.command`를 다시 실행 |
 | Claude 로그인 ✗ | 새 터미널에서 `claude auth login` |
 | Groq 키 ✗ / `키 형식이 아니에요` | 키 전체(`gsk_…`)를 다시 복사해서 `uv run --locked python -m ct.setup --reset --only groq` |
 | 화면 왼쪽 아래 빨간 점 | 터미널에서 `uv run --locked python -m ct.setup --check` → 실패한 키만 위처럼 다시 등록 |
