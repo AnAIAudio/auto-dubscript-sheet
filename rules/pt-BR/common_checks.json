@@ -1,0 +1,60 @@
+{
+ "_source": "Regras para todas as séries em português do Brasil; shows/<slug>/checks.json soma as da série.",
+ "forbidden": [
+  "vós",
+  "autocarro",
+  "comboio",
+  "telemóvel",
+  "telemóveis",
+  "pequeno-almoço",
+  "casa de banho",
+  "fixe",
+  "frigorífico",
+  "ecrã",
+  "bué",
+  "gajo",
+  "rapariga"
+ ],
+ "_forbidden": "Português de Portugal (decisão do usuário 2026-11-30: dublagem em português do BRASIL). O progressivo de Portugal (estou a comer) não é regra de código: 'está a 5 minutos' é brasileiro; fica no guia e no revisor.",
+ "forbidden_interjection": [],
+ "review_words": [
+  "o senhor",
+  "a senhora",
+  "os senhores"
+ ],
+ "wrong_names": {},
+ "song_text": "(Música de fundo)",
+ "max_chars_per_second": 25,
+ "role_pattern": "^[A-ZÁÉÍÓÚÂÊÔÃÕÇÀÜ]+(?:[. ][A-ZÁÉÍÓÚÂÊÔÃÕÇÀÜ]+)*(?: \\d+| \\([A-ZÁÉÍÓÚÂÊÔÃÕÇÀÜ]+\\)(?: \\d+)?)$",
+ "extra_codes": [
+  "NARRADOR"
+ ],
+ "foreign": {
+  "Teşekkür ederim": "Obrigado",
+  "Teşekkürler": "Obrigado",
+  "Teşekkür": "Obrigado",
+  "Şerefe": "Saúde!",
+  "Merhaba": "Olá",
+  "Thank you": "Obrigado",
+  "Thanks": "Obrigado",
+  "Hello": "Olá",
+  "Sorry": "Desculpa",
+  "Excuse me": "Com licença",
+  "Please": "Por favor",
+  "Good job": "Mandou bem!",
+  "Let's go": "Vamos!",
+  "Oh my god": "Meu Deus!",
+  "Nice": "Que legal!",
+  "Yes": "Sim",
+  "Ready": "Prontos",
+  "Yeah": "É",
+  "Come in": "Entra",
+  "Stand up": "Levanta",
+  "Beautiful": "Lindo",
+  "Unbelievable": "Inacreditável",
+  "Gracias": "Obrigado",
+  "Hola": "Olá",
+  "Muchas gracias": "Muito obrigado"
+ },
+ "_foreign": "Palavras de outro idioma que ficaram sem traduzir (tudo vai em português). 'Ok' é permitido. Espanhol (Gracias, Hola) também entra: o modelo foi feito para espanhol e pode escapar."
+}

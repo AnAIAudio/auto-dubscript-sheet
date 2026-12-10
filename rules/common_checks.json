@@ -1,0 +1,50 @@
+{
+ "_source": "Rules for every show; shows/<slug>/checks.json adds the show's own.",
+ "forbidden": [
+  "Guau",
+  "vosotros"
+ ],
+ "forbidden_interjection": [
+  "Vaya"
+ ],
+ "review_words": [
+  "usted"
+ ],
+ "wrong_names": {},
+ "song_text": "(Canción de fondo)",
+ "max_chars_per_second": 25,
+ "role_pattern": "^[A-ZÁÉÍÓÚÑ]+(?:[. ][A-ZÁÉÍÓÚÑ]+)*(?: \\d+| \\([A-ZÁÉÍÓÚÑ]+\\)(?: \\d+)?)$",
+ "extra_codes": [
+  "NARRADOR"
+ ],
+ "_extra_codes": "NARRADOR = voz en off / narración del programa (decisión del usuario 2026-11-27: código con voz, no hablante vacío).",
+ "foreign": {
+  "Teşekkür ederim": "Gracias",
+  "Teşekkürler": "Gracias",
+  "Teşekkür": "Gracias",
+  "Tesekkurler": "Gracias",
+  "Şerefe": "¡Salud!",
+  "Merhaba": "Hola",
+  "Thank you": "Gracias",
+  "Thanks": "Gracias",
+  "Hello": "Hola",
+  "Sorry": "Perdón",
+  "Excuse me": "Disculpe",
+  "Please": "Por favor",
+  "Good job": "¡Bien hecho!",
+  "Let's go": "¡Vámonos!",
+  "Oh my god": "¡Dios mío!",
+  "Nice": "¡Qué bien!",
+  "Yes": "Sí",
+  "Ready": "Listos",
+  "Yeah": "Sí",
+  "Come in": "Pasa",
+  "Stand up": "Ponte de pie",
+  "Beautiful": "Hermoso",
+  "Unbelievable": "Increíble",
+  "Celebration": "¡A celebrar!",
+  "Sunrise": "Amanecer",
+  "Servis": "¡Cortesía de la casa!"
+ },
+ "_foreign": "Palabras de otro idioma que quedaron sin traducir (decisión 2026-11-29: todo va en español). 'Ok' se permite: es normal en México. Números en inglés (Two, Three) no están en la lista: pueden ser parte de un título (p. ej. el título de una película)."
+}

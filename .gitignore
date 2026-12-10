@@ -1,0 +1,15 @@
+# 파이썬·캐시
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.DS_Store
+
+# 작품 데이터 (회사 영상·대사·목소리) — 저장소에 올리지 않음
+jobs/*
+!jobs/.gitkeep
+shows/*
+!shows/.gitkeep
+
+# 큰 모델 파일 (처음설치.command가 자리 잡음 · ECAPA는 없으면 Hugging Face에서 자동 받음)
+models/

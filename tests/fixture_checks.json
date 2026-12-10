@@ -1,0 +1,18 @@
+{
+ "_source": "시험용 가짜 작품 규칙 (실제 작품과 무관).",
+ "forbidden": [
+  "Minjoon",
+  "Totto"
+ ],
+ "wrong_names": {
+  "Minjoon": "Min-jun",
+  "Min-joon": "Min-jun",
+  "Mingjun": "Min-jun",
+  "Totto": "Toto",
+  "Toto Kim": "Toto King",
+  "Sonny": "Sunny",
+  "Suny": "Sunny",
+  "Seoyeon": "Seo-yeon",
+  "Seo-yun": "Seo-yeon"
+ }
+}

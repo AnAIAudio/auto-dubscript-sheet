@@ -1,0 +1,72 @@
+{
+ "slug": "sample-show",
+ "title": "예시 예능",
+ "title_es": "Sample Show",
+ "kind": "variety",
+ "file_prefix": "Sample_Show",
+ "source": "시험용 가짜 작품 카드",
+ "cast": [
+  {
+   "code": "SUNNY",
+   "display": "써니 (박한별)",
+   "name_ko": "써니",
+   "aliases": [
+    "박한별",
+    "한별",
+    "써니"
+   ],
+   "es": "Sunny"
+  },
+  {
+   "code": "MJ",
+   "display": "김민준",
+   "name_ko": "김민준",
+   "aliases": [
+    "김민준",
+    "민준"
+   ],
+   "es": "Min-jun"
+  },
+  {
+   "code": "TOTO",
+   "display": "토토킹",
+   "name_ko": "토토킹",
+   "aliases": [
+    "토토킹",
+    "토토"
+   ],
+   "es": "Toto"
+  },
+  {
+   "code": "SY",
+   "display": "이서연",
+   "name_ko": "이서연",
+   "aliases": [
+    "이서연",
+    "서연"
+   ],
+   "es": "Seo-yeon"
+  }
+ ],
+ "guide_code": "GUÍA",
+ "caption_roles": {
+  "직원": "STAFF",
+  "가이드": "GUÍA",
+  "강사": "INSTRUCTOR",
+  "교관": "INSTRUCTOR",
+  "사장님": "DUEÑO",
+  "사장": "DUEÑO",
+  "기장": "PILOTO",
+  "조종사": "PILOTO",
+  "셰프": "CHEF",
+  "종업원": "MESERO",
+  "점원": "EMPLEADO",
+  "PD": "PD",
+  "제작진": "STAFF"
+ },
+ "asr_prompt": "예시 예능. 써니, 박한별, 한별이 형, 김민준, 민준이 형, 토토킹, 토토, 이서연, 서연아.",
+ "program": "un programa de variedades coreano de viajes",
+ "relations": "SUNNY y MJ tienen la misma edad y se llaman por su nombre; TOTO llama \"형\" a SUNNY y a MJ; SY, el menor, llama \"형\" a los tres. Nadie llama \"형\" a SY.",
+ "non_cast": "GUÍA si es guía o conductor del tour; si no, infiere su papel por lo que dice y por cómo le responden (p. ej. \"체크인 하실까요?\" → RECEPCIONISTA 1).",
+ "other_languages": "habla en inglés"
+}
