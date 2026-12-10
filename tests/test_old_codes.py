@@ -10,8 +10,10 @@ def _show(profile):
 
 
 def test_old_codes_are_known_but_not_cast():
-    s = _show({"cast": [{"code": "SUNNY"}, {"code": "M.J"}], "old_codes": {"MJ": "M.J"}})
-    assert s.cast == ("SUNNY", "M.J")                 # new speaker choices: current codes only
+    s = _show(
+        {"cast": [{"code": "SUNNY"}, {"code": "M.J"}], "old_codes": {"MJ": "M.J"}}
+    )
+    assert s.cast == ("SUNNY", "M.J")  # new speaker choices: current codes only
     assert s.known == ("SUNNY", "M.J", "MJ")
     assert "MJ" in s.checks()["cast_codes"]
 

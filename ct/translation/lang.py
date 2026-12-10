@@ -12,8 +12,20 @@ DEFAULT = "es-MX"
 RULES = ROOT / "rules"
 
 LANGS = {
-    "es-MX": {"label": "스페인어 (멕시코)", "ko": "스페인어", "rules": "", "guide": "GUÍA", "song": "(Canción de fondo)"},
-    "pt-BR": {"label": "포르투갈어 (브라질)", "ko": "포르투갈어", "rules": "pt-BR", "guide": "GUIA", "song": "(Música de fundo)"},
+    "es-MX": {
+        "label": "스페인어 (멕시코)",
+        "ko": "스페인어",
+        "rules": "",
+        "guide": "GUÍA",
+        "song": "(Canción de fondo)",
+    },
+    "pt-BR": {
+        "label": "포르투갈어 (브라질)",
+        "ko": "포르투갈어",
+        "rules": "pt-BR",
+        "guide": "GUIA",
+        "song": "(Música de fundo)",
+    },
 }
 
 # capital letters a role code may use in any of the languages (MESERO 1, GARÇOM 1, ATENDENTE 2)
@@ -23,17 +35,30 @@ LETTER = "ÁÉÍÓÚÑÂÊÔÃÕÇÀÜáéíóúñâêôãõçàü"
 _PHRASES = {
     "pt-BR": [
         # Spanish prompts (longest first)
-        ("al español de México", "al portugués de Brasil"), ("español de México", "portugués de Brasil"),
-        ("al español", "al portugués de Brasil"), ("en español", "en portugués de Brasil"),
-        ("del español", "del portugués"), ("el español", "el portugués"), ("español", "portugués"),
-        ("de México", "de Brasil"), ("en México", "en Brasil"), ("México", "Brasil"),
+        ("al español de México", "al portugués de Brasil"),
+        ("español de México", "portugués de Brasil"),
+        ("al español", "al portugués de Brasil"),
+        ("en español", "en portugués de Brasil"),
+        ("del español", "del portugués"),
+        ("el español", "el portugués"),
+        ("español", "portugués"),
+        ("de México", "de Brasil"),
+        ("en México", "en Brasil"),
+        ("México", "Brasil"),
         ("(Canción de fondo)", "(Música de fundo)"),
-        ("MESERO", "GARÇOM"), ("ENFERMERA", "ENFERMEIRA"), ("POLICÍA", "POLICIAL"), ("GUÍA", "GUIA"),
-        ("usted/tú", "o senhor/você"), ("tú/usted", "você/o senhor"), ("siempre tú", "siempre você"),
+        ("MESERO", "GARÇOM"),
+        ("ENFERMERA", "ENFERMEIRA"),
+        ("POLICÍA", "POLICIAL"),
+        ("GUÍA", "GUIA"),
+        ("usted/tú", "o senhor/você"),
+        ("tú/usted", "você/o senhor"),
+        ("siempre tú", "siempre você"),
         ("quién habla de usted", 'quién trata a quién de "o senhor/a senhora"'),
         ("¡Wow, esto está bien rico!", "Uau, isso tá muito bom!"),
         # Korean prompts
-        ("멕시코 스페인어", "브라질 포르투갈어"), ("스페인어", "포르투갈어"), ("멕시코", "브라질"),
+        ("멕시코 스페인어", "브라질 포르투갈어"),
+        ("스페인어", "포르투갈어"),
+        ("멕시코", "브라질"),
     ],
 }
 
@@ -55,6 +80,7 @@ def code(lang=None):
     if lang:
         return lang if lang in LANGS else DEFAULT
     from ct.shows import show
+
     return show.current().lang
 
 

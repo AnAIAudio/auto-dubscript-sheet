@@ -19,24 +19,52 @@ from ct.translation import lang
 
 PROMPT_VERSION = 1
 MODEL = "sonnet"
-MAX_NOTES = 12                    # lines of translator notes that go into the prompt
+MAX_NOTES = 12  # lines of translator notes that go into the prompt
 
-SCHEMA = {"type": "object", "additionalProperties": False,
-          "required": ["found", "summary_ko", "places", "missions", "people", "terms", "notes_es", "sources"],
-          "properties": {
-              "found": {"type": "boolean"},
-              "summary_ko": {"type": "string"},
-              "places": {"type": "array", "items": {"type": "string"}},
-              "missions": {"type": "array", "items": {"type": "string"}},
-              "people": {"type": "array", "items": {
-                  "type": "object", "additionalProperties": False, "required": ["who_ko", "code_hint", "note_ko"],
-                  "properties": {"who_ko": {"type": "string"}, "code_hint": {"type": "string"},
-                                 "note_ko": {"type": "string"}}}},
-              "terms": {"type": "array", "items": {
-                  "type": "object", "additionalProperties": False, "required": ["ko", "es"],
-                  "properties": {"ko": {"type": "string"}, "es": {"type": "string"}}}},
-              "notes_es": {"type": "array", "items": {"type": "string"}},
-              "sources": {"type": "array", "items": {"type": "string"}}}}
+SCHEMA = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": [
+        "found",
+        "summary_ko",
+        "places",
+        "missions",
+        "people",
+        "terms",
+        "notes_es",
+        "sources",
+    ],
+    "properties": {
+        "found": {"type": "boolean"},
+        "summary_ko": {"type": "string"},
+        "places": {"type": "array", "items": {"type": "string"}},
+        "missions": {"type": "array", "items": {"type": "string"}},
+        "people": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["who_ko", "code_hint", "note_ko"],
+                "properties": {
+                    "who_ko": {"type": "string"},
+                    "code_hint": {"type": "string"},
+                    "note_ko": {"type": "string"},
+                },
+            },
+        },
+        "terms": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["ko", "es"],
+                "properties": {"ko": {"type": "string"}, "es": {"type": "string"}},
+            },
+        },
+        "notes_es": {"type": "array", "items": {"type": "string"}},
+        "sources": {"type": "array", "items": {"type": "string"}},
+    },
+}
 
 PROMPT = """너는 한국 프로그램을 멕시코 스페인어로 더빙하는 팀의 자료 조사원이야.
 작품 "{title}"의 {ep}회를 번역하기 직전이야. 이 회차에서 무슨 일이 있는지 인터넷에서 찾아 짧게 정리해.
@@ -57,8 +85,13 @@ PROMPT = """너는 한국 프로그램을 멕시코 스페인어로 더빙하는
 def _prompt(episode):
     current = show.current()
     cast = ", ".join(f"{c['display']}({c['code']})" for c in current.profile["cast"])
-    return lang.adapt(PROMPT.replace("{title}", current.title).replace("{ep}", str(episode)).replace("{cast}", cast)
-            .replace("{program}", current.text("program", "")).replace("{max_notes}", str(MAX_NOTES)))
+    return lang.adapt(
+        PROMPT.replace("{title}", current.title)
+        .replace("{ep}", str(episode))
+        .replace("{cast}", cast)
+        .replace("{program}", current.text("program", ""))
+        .replace("{max_notes}", str(MAX_NOTES))
+    )
 
 
 def brief(job, episode, ask=claude_cli.ask, log=print):
@@ -72,11 +105,16 @@ def brief(job, episode, ask=claude_cli.ask, log=print):
     began = time.monotonic()
     answer, meta = ask(prompt, SCHEMA, model=MODEL, tools=("WebSearch", "WebFetch"))
     answer["sources"] = [u for u in answer.get("sources", []) if u.startswith("http")]
-    if not answer["sources"]:                       # no evidence, no briefing
+    if not answer["sources"]:  # no evidence, no briefing
         answer["found"] = False
     answer["notes_es"] = answer.get("notes_es", [])[:MAX_NOTES]
-    result = {"key": key, "briefing": answer, "seconds": round(time.monotonic() - began),
-              "at": time.strftime("%Y-%m-%d %H:%M"), "meta": meta}
+    result = {
+        "key": key,
+        "briefing": answer,
+        "seconds": round(time.monotonic() - began),
+        "at": time.strftime("%Y-%m-%d %H:%M"),
+        "meta": meta,
+    }
     dump(job / "briefing.json", result)
     return result if answer.get("found") else None
 
@@ -87,10 +125,16 @@ def prompt_block(result):
         return ""
     b = result["briefing"]
     lines = [f"- {n}" for n in b["notes_es"]]
-    people = [f"- {p['who_ko']} → {p['code_hint']}" + (f" ({p['note_ko']})" if p["note_ko"] else "")
-              for p in b["people"] if p["code_hint"]]
+    people = [
+        f"- {p['who_ko']} → {p['code_hint']}"
+        + (f" ({p['note_ko']})" if p["note_ko"] else "")
+        for p in b["people"]
+        if p["code_hint"]
+    ]
     terms = [f"- {t['ko']} → {t['es']}" for t in b["terms"]]
-    parts = ["## Este episodio (investigado en internet; úsalo como contexto, la transcripción manda)"]
+    parts = [
+        "## Este episodio (investigado en internet; úsalo como contexto, la transcripción manda)"
+    ]
     if b["missions"] or b["places"]:
         parts.append("Lugares y misiones: " + "; ".join(b["places"] + b["missions"]))
     if people:

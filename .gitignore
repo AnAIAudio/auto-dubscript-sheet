@@ -3,6 +3,7 @@
 __pycache__/
 *.pyc
 .pytest_cache/
+.ruff_cache/
 .DS_Store
 
 # 작품 데이터 (회사 영상·대사·목소리) — 저장소에 올리지 않음

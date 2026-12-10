@@ -33,20 +33,68 @@ PARALLEL = 3
 VERIFY_BATCH = 25
 CAPTION_FLAGS = {"caption_ok", "caption_set_tag", "caption_set_color"}
 
-FIND_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["issues"],
-               "properties": {"issues": {"type": "array", "items": {
-                   "type": "object", "additionalProperties": False,
-                   "required": ["n", "current", "proposed", "kind", "evidence_ko", "confidence"],
-                   "properties": {"n": {"type": "integer"}, "current": {"type": "string"}, "proposed": {"type": "string"},
-                                  "kind": {"type": "string", "enum": ["호칭", "자기지칭", "질문대답", "대화흐름", "관계", "기타"]},
-                                  "evidence_ko": {"type": "string"},
-                                  "confidence": {"type": "string", "enum": ["alta", "media"]}}}}}}
+FIND_SCHEMA = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["issues"],
+    "properties": {
+        "issues": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": [
+                    "n",
+                    "current",
+                    "proposed",
+                    "kind",
+                    "evidence_ko",
+                    "confidence",
+                ],
+                "properties": {
+                    "n": {"type": "integer"},
+                    "current": {"type": "string"},
+                    "proposed": {"type": "string"},
+                    "kind": {
+                        "type": "string",
+                        "enum": [
+                            "호칭",
+                            "자기지칭",
+                            "질문대답",
+                            "대화흐름",
+                            "관계",
+                            "기타",
+                        ],
+                    },
+                    "evidence_ko": {"type": "string"},
+                    "confidence": {"type": "string", "enum": ["alta", "media"]},
+                },
+            },
+        }
+    },
+}
 
-VERIFY_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["verdicts"],
-                 "properties": {"verdicts": {"type": "array", "items": {
-                     "type": "object", "additionalProperties": False, "required": ["n", "agree", "speaker", "reason_ko"],
-                     "properties": {"n": {"type": "integer"}, "agree": {"type": "boolean"}, "speaker": {"type": "string"},
-                                    "reason_ko": {"type": "string"}}}}}}
+VERIFY_SCHEMA = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["verdicts"],
+    "properties": {
+        "verdicts": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["n", "agree", "speaker", "reason_ko"],
+                "properties": {
+                    "n": {"type": "integer"},
+                    "agree": {"type": "boolean"},
+                    "speaker": {"type": "string"},
+                    "reason_ko": {"type": "string"},
+                },
+            },
+        }
+    },
+}
 
 FIND = """Revisas la hoja de hablantes de {program} (doblaje; cada línea se generará con la voz de su hablante).
 Tu ÚNICA tarea: encontrar líneas "target" cuyo hablante CONTRADICE el diálogo. No revises la traducción.
@@ -105,30 +153,41 @@ def targets(final, hidden=()):
         if not row["speaker"]:
             continue
         ev = "voz débil" if row["n"] in hidden else _evidence(row)
-        if ev in ("voz débil", "contenido") or (ev == "papel" and row["voice_level"] != "auto"):
+        if ev in ("voz débil", "contenido") or (
+            ev == "papel" and row["voice_level"] != "auto"
+        ):
             out.append(row["n"])
     return set(out)
 
 
 def _cast_text():
     current = show.current()
-    return "\n".join(f"- {c['code']}: {c.get('name_ko', '')} ({', '.join(c.get('aliases', [])[:6])})"
-                     for c in current.profile["cast"])
+    return "\n".join(
+        f"- {c['code']}: {c.get('name_ko', '')} ({', '.join(c.get('aliases', [])[:6])})"
+        for c in current.profile["cast"]
+    )
 
 
 def _line(row, target, ev):
-    return {"n": row["n"], "speaker": row["speaker"], "ev": ev, "target": target, "ko": row["ko"],
-            "en": row.get("en", ""), "es": row["es"]}
+    return {
+        "n": row["n"],
+        "speaker": row["speaker"],
+        "ev": ev,
+        "target": target,
+        "ko": row["ko"],
+        "en": row.get("en", ""),
+        "es": row["es"],
+    }
 
 
 def scenes(final, chosen, hidden=()):
     out = []
     for start in range(0, len(final), WINDOW):
-        core = final[start:start + WINDOW]
+        core = final[start : start + WINDOW]
         if not any(r["n"] in chosen for r in core):
             continue
         lines = []
-        for row in final[max(0, start - CONTEXT):start + WINDOW + CONTEXT]:
+        for row in final[max(0, start - CONTEXT) : start + WINDOW + CONTEXT]:
             ev = "voz débil" if row["n"] in hidden else _evidence(row)
             lines.append(_line(row, row["n"] in chosen and row in core, ev))
         out.append(lines)
@@ -146,7 +205,16 @@ def _ask_cached(folder, prompt, schema, ask):
     return answer, False
 
 
-def run(job, final, briefing_text="", ask=claude_cli.ask, log=print, hidden=(), apply=True, change=False):
+def run(
+    job,
+    final,
+    briefing_text="",
+    ask=claude_cli.ask,
+    log=print,
+    hidden=(),
+    apply=True,
+    change=False,
+):
     """Returns (final with changes applied, report)."""
     job = Path(job)
     folder = job / "critic"
@@ -155,9 +223,12 @@ def run(job, final, briefing_text="", ask=claude_cli.ask, log=print, hidden=(), 
     by_n = {r["n"]: r for r in final}
     order = [r["n"] for r in final]
     chosen = targets(final, hidden)
-    common = {"{program}": current.text("program", "un programa coreano"), "{cast}": _cast_text(),
-              "{relations}": current.text("relations", "(sin datos)"),
-              "{episode}": briefing_text[:2500] if briefing_text else ""}
+    common = {
+        "{program}": current.text("program", "un programa coreano"),
+        "{cast}": _cast_text(),
+        "{relations}": current.text("relations", "(sin datos)"),
+        "{episode}": briefing_text[:2500] if briefing_text else "",
+    }
 
     def fill(template, extra):
         text = template
@@ -169,27 +240,59 @@ def run(job, final, briefing_text="", ask=claude_cli.ask, log=print, hidden=(), 
     found = []
     windows = scenes(final, chosen, hidden)
     with ThreadPoolExecutor(PARALLEL) as pool:
-        futures = [pool.submit(_ask_cached, folder, fill(FIND, {"{scene}": json.dumps(w, ensure_ascii=False, indent=0)}),
-                               FIND_SCHEMA, ask) for w in windows]
+        futures = [
+            pool.submit(
+                _ask_cached,
+                folder,
+                fill(FIND, {"{scene}": json.dumps(w, ensure_ascii=False, indent=0)}),
+                FIND_SCHEMA,
+                ask,
+            )
+            for w in windows
+        ]
         for future in futures:
             answer, _ = future.result()
             for issue in answer.get("issues", []):
                 n = issue["n"]
-                if n in chosen and n in by_n and issue["proposed"] != by_n[n]["speaker"] \
-                        and rules.valid_speaker(issue["proposed"], "x"):
+                if (
+                    n in chosen
+                    and n in by_n
+                    and issue["proposed"] != by_n[n]["speaker"]
+                    and rules.valid_speaker(issue["proposed"], "x")
+                ):
                     found.append(issue)
     log(f"  장면 {len(windows)}개 · 의심 {len(found)}줄")
     verdicts = {}
     for i in range(0, len(found), VERIFY_BATCH):
         claims = []
-        for issue in found[i:i + VERIFY_BATCH]:
+        for issue in found[i : i + VERIFY_BATCH]:
             k = order.index(issue["n"])
-            around = [{"n": r["n"], "speaker": r["speaker"], "ko": r["ko"], "en": r.get("en", "")}
-                      for r in (by_n[m] for m in order[max(0, k - 4):k + 5])]
-            claims.append({"n": issue["n"], "actual": issue["current"], "propuesta": issue["proposed"],
-                           "prueba": issue["evidence_ko"], "contexto": around})
-        answer, _ = _ask_cached(folder, fill(VERIFY, {"{claims}": json.dumps(claims, ensure_ascii=False, indent=0)}),
-                                VERIFY_SCHEMA, ask)
+            around = [
+                {
+                    "n": r["n"],
+                    "speaker": r["speaker"],
+                    "ko": r["ko"],
+                    "en": r.get("en", ""),
+                }
+                for r in (by_n[m] for m in order[max(0, k - 4) : k + 5])
+            ]
+            claims.append(
+                {
+                    "n": issue["n"],
+                    "actual": issue["current"],
+                    "propuesta": issue["proposed"],
+                    "prueba": issue["evidence_ko"],
+                    "contexto": around,
+                }
+            )
+        answer, _ = _ask_cached(
+            folder,
+            fill(
+                VERIFY, {"{claims}": json.dumps(claims, ensure_ascii=False, indent=0)}
+            ),
+            VERIFY_SCHEMA,
+            ask,
+        )
         for v in answer.get("verdicts", []):
             verdicts[v["n"]] = v
     changed, doubts, rejected = [], [], []
@@ -200,19 +303,43 @@ def run(job, final, briefing_text="", ask=claude_cli.ask, log=print, hidden=(), 
             continue
         row = by_n[n]
         detail = f"{issue['current']} → {issue['proposed']}: {issue['evidence_ko']} / 검증: {v['reason_ko']}"
-        if change and issue["confidence"] == "alta" and v["speaker"] == issue["proposed"]:
-            changed.append({"n": n, "from": row["speaker"], "to": issue["proposed"], "why": detail})
+        if (
+            change
+            and issue["confidence"] == "alta"
+            and v["speaker"] == issue["proposed"]
+        ):
+            changed.append(
+                {"n": n, "from": row["speaker"], "to": issue["proposed"], "why": detail}
+            )
             if apply:
-                row.update(speaker_before_critic=row["speaker"], speaker=issue["proposed"], critic=detail)
+                row.update(
+                    speaker_before_critic=row["speaker"],
+                    speaker=issue["proposed"],
+                    critic=detail,
+                )
                 row["flags"] = sorted(set(row["flags"]) | {"critic_changed"})
         else:
-            doubts.append({"n": n, "speaker": row["speaker"], "maybe": v["speaker"] or issue["proposed"], "why": detail})
+            doubts.append(
+                {
+                    "n": n,
+                    "speaker": row["speaker"],
+                    "maybe": v["speaker"] or issue["proposed"],
+                    "why": detail,
+                }
+            )
             if apply:
                 row["critic"] = detail
                 row["flags"] = sorted(set(row["flags"]) | {"critic_doubt"})
-    report = {"targets": len(chosen), "scenes": len(windows), "found": len(found), "changed": changed,
-              "doubts": doubts, "rejected": rejected, "seconds": round(time.monotonic() - began),
-              "at": time.strftime("%Y-%m-%d %H:%M")}
+    report = {
+        "targets": len(chosen),
+        "scenes": len(windows),
+        "found": len(found),
+        "changed": changed,
+        "doubts": doubts,
+        "rejected": rejected,
+        "seconds": round(time.monotonic() - began),
+        "at": time.strftime("%Y-%m-%d %H:%M"),
+    }
     if apply:
         dump(job / "critic_report.json", report)
     return final, report

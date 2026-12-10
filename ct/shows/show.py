@@ -12,7 +12,7 @@ worker threads see it too); the web server sets it per request (a ContextVar, so
 
 import json
 from contextvars import ContextVar
-from functools import lru_cache
+from functools import cache
 from pathlib import Path
 
 from ct.core.util import JOBS, ROOT
@@ -21,8 +21,10 @@ from ct.translation import lang as _lang
 SHOWS = ROOT / "shows"
 RULES = ROOT / "rules"
 DEFAULT = "sample-show"
-_current = ContextVar("show", default=None)     # per request (web)
-_process = {"slug": DEFAULT}                      # per process (ct.pipeline.run); also seen by worker threads
+_current = ContextVar("show", default=None)  # per request (web)
+_process = {
+    "slug": DEFAULT
+}  # per process (ct.pipeline.run); also seen by worker threads
 
 
 class Show:
@@ -53,8 +55,14 @@ class Show:
     @property
     def aliases(self):
         """Names a caption or line may use for each member: the Korean name first, then nicknames."""
-        return {c["code"]: list(dict.fromkeys([n for n in [c.get("name_ko", "")] + c.get("aliases", []) if n]))
-                for c in self.profile["cast"]}
+        return {
+            c["code"]: list(
+                dict.fromkeys(
+                    [n for n in [c.get("name_ko", "")] + c.get("aliases", []) if n]
+                )
+            )
+            for c in self.profile["cast"]
+        }
 
     @property
     def roles(self):
@@ -93,7 +101,9 @@ class Show:
         return common.rstrip() + "\n\n" + own
 
     def checks(self):
-        merged = json.loads((_lang.rules_dir(self.lang) / "common_checks.json").read_text("utf-8"))
+        merged = json.loads(
+            (_lang.rules_dir(self.lang) / "common_checks.json").read_text("utf-8")
+        )
         path = self.dir / "checks.json"
         own = json.loads(path.read_text("utf-8")) if path.is_file() else {}
         for key, value in own.items():
@@ -120,7 +130,7 @@ class Show:
         return self.profile.get("file_prefix") or self.slug.replace("-", "_").title()
 
 
-@lru_cache(maxsize=None)
+@cache
 def _load(slug, mtime):
     return Show(slug)
 
@@ -129,7 +139,7 @@ def get(slug):
     path = SHOWS / slug / "profile.json"
     if not path.is_file():
         raise KeyError(f"작품 '{slug}'이(가) 없어요 (shows/{slug}/profile.json).")
-    return _load(slug, path.stat().st_mtime)     # a changed profile is re-read
+    return _load(slug, path.stat().st_mtime)  # a changed profile is re-read
 
 
 def current():
@@ -138,8 +148,9 @@ def current():
 
 def use(slug, process=False):
     """process=True (ct.pipeline.run): the whole process works on this show, worker threads included.
-    Otherwise (web request): only this request's context; threads it starts must use contextvars.copy_context()."""
-    get(slug)                     # fail early on an unknown show
+    Otherwise (web request): only this request's context; threads it starts must use contextvars.copy_context().
+    """
+    get(slug)  # fail early on an unknown show
     if process:
         _process["slug"] = slug
     return _current.set(slug)

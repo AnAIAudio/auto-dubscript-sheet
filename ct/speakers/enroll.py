@@ -1,7 +1,7 @@
 """Step 5 · enrol the four cast voices.
 
-    candidates(): seed rows -> WAV clips + review.html (a person listens and marks each clip)
-    build():      accepted clips -> one centroid per cast member + leave-one-out check
+candidates(): seed rows -> WAV clips + review.html (a person listens and marks each clip)
+build():      accepted clips -> one centroid per cast member + leave-one-out check
 """
 
 import html
@@ -34,8 +34,17 @@ def candidates(job, seeds_file, attached, log=print):
             start, end = row["speech_span_ms"]
             if end - start < MIN_SPAN_MS:
                 continue
-            picked.append({"id": f"{code}_{n:04d}", "code": code, "n": n, "start": row["start"],
-                           "span_ms": [start, end], "ko": row["ko"], "proof": info["proof"].get(str(n), "")})
+            picked.append(
+                {
+                    "id": f"{code}_{n:04d}",
+                    "code": code,
+                    "n": n,
+                    "start": row["start"],
+                    "span_ms": [start, end],
+                    "ko": row["ko"],
+                    "proof": info["proof"].get(str(n), ""),
+                }
+            )
     audio = load_audio(Path(job) / "audio.flac")
     embedder = Embedder()
     vectors = embedder.embed(audio, [c["span_ms"] for c in picked])
@@ -51,21 +60,33 @@ def candidates(job, seeds_file, attached, log=print):
         start, end = clip["span_ms"]
         path = folder / f"{clip['id']}.wav"
         if not path.is_file():
-            ffmpeg("-i", Path(job) / "audio.flac", "-af",
-                   f"atrim=start={max(0, start - PAD_MS) / 1000:.3f}:end={(end + PAD_MS) / 1000:.3f},asetpts=PTS-STARTPTS",
-                   "-c:a", "pcm_s16le", path)
+            ffmpeg(
+                "-i",
+                Path(job) / "audio.flac",
+                "-af",
+                f"atrim=start={max(0, start - PAD_MS) / 1000:.3f}:end={(end + PAD_MS) / 1000:.3f},asetpts=PTS-STARTPTS",
+                "-c:a",
+                "pcm_s16le",
+                path,
+            )
         clip["file"] = f"clips/{clip['id']}.wav"
     picked.sort(key=lambda c: (show.cast().index(c["code"]), -c["agreement"]))
-    dump(show.voices() / "candidates.json", {"seeds": str(seeds_file), "job": str(job), "clips": picked})
+    dump(
+        show.voices() / "candidates.json",
+        {"seeds": str(seeds_file), "job": str(job), "clips": picked},
+    )
     write_review_page(picked)
-    log(f"  후보 {len(picked)}개: " + ", ".join(f"{c} {sum(p['code'] == c for p in picked)}" for c in show.cast()))
+    log(
+        f"  후보 {len(picked)}개: "
+        + ", ".join(f"{c} {sum(p['code'] == c for p in picked)}" for c in show.cast())
+    )
     return picked
 
 
 def write_review_page(clips):
     rows = []
     for code in show.cast():
-        rows.append(f'<h2>{code} · {html.escape(show.names()[code])}</h2>')
+        rows.append(f"<h2>{code} · {html.escape(show.names()[code])}</h2>")
         for c in (c for c in clips if c["code"] == code):
             low = " low" if c["agreement"] < 0.45 else ""
             rows.append(
@@ -73,7 +94,8 @@ def write_review_page(clips):
                 f'<div class="meta"><b>{c["n"]}행 · {c["start"]}</b> · 같은 사람 후보와 닮은 정도 {c["agreement"]:.2f}'
                 f'<div class="ko">{html.escape(c["ko"])}</div><div class="proof">{html.escape(c["proof"])}</div></div>'
                 '<div class="btns"><button data-v="yes">맞음</button><button data-v="no">틀림</button>'
-                '<button data-v="unsure">애매</button></div></div>')
+                '<button data-v="unsure">애매</button></div></div>'
+            )
     page = f"""<!doctype html><html lang="ko"><meta charset="utf-8"><title>목소리 등록 확인</title>
 <style>
 :root{{color-scheme:light}} html{{background:#fff}}
@@ -119,7 +141,9 @@ def build(decisions, job, log=print, provisional=False):
     """
     clips = {c["id"]: c for c in load(show.voices() / "candidates.json")["clips"]}
     accepted = [clips[i] for i, v in decisions.items() if v == "yes" and i in clips]
-    short = [c for c in show.cast() if sum(a["code"] == c for a in accepted) < MIN_ACCEPTED]
+    short = [
+        c for c in show.cast() if sum(a["code"] == c for a in accepted) < MIN_ACCEPTED
+    ]
     if short:
         raise ValueError(f"맞음이 {MIN_ACCEPTED}개 미만인 사람: {short}")
     audio = load_audio(Path(job) / "audio.flac")
@@ -130,29 +154,64 @@ def build(decisions, job, log=print, provisional=False):
         v = vectors[indices].mean(axis=0)
         return v / (np.linalg.norm(v) or 1)
 
-    centroids = np.stack([centroid([i for i, c in enumerate(codes) if c == code]) for code in show.cast()])
+    centroids = np.stack(
+        [
+            centroid([i for i, c in enumerate(codes) if c == code])
+            for code in show.cast()
+        ]
+    )
     hits, details = 0, []
     for i, code in enumerate(codes):
-        held = np.stack([centroid([j for j, c in enumerate(codes) if c == other and j != i]) for other in show.cast()])
+        held = np.stack(
+            [
+                centroid([j for j, c in enumerate(codes) if c == other and j != i])
+                for other in show.cast()
+            ]
+        )
         scores = held @ vectors[i]
         guess = show.cast()[int(np.argmax(scores))]
         hits += guess == code
-        details.append({"id": accepted[i]["id"], "truth": code, "guess": guess,
-                        "scores": {c: round(float(s), 3) for c, s in zip(show.cast(), scores)}})
-    np.savez(show.voices() / "centroids.npz", codes=np.array(show.cast()), centroids=centroids,
-             clip_vectors=vectors, clip_labels=np.array([show.cast().index(c) for c in codes]))
-    result = {"provisional": provisional, "source_job": str(job),
-              "accepted": {c: [a["id"] for a in accepted if a["code"] == c] for c in show.cast()},
-              "decisions": decisions, "leave_one_out_accuracy": round(hits / len(accepted), 4),
-              "leave_one_out": details,
-              "centroid_similarity": {f"{a}-{b}": round(float(centroids[i] @ centroids[j]), 3)
-                                      for i, a in enumerate(show.cast()) for j, b in enumerate(show.cast()) if i < j}}
+        details.append(
+            {
+                "id": accepted[i]["id"],
+                "truth": code,
+                "guess": guess,
+                "scores": {c: round(float(s), 3) for c, s in zip(show.cast(), scores)},
+            }
+        )
+    np.savez(
+        show.voices() / "centroids.npz",
+        codes=np.array(show.cast()),
+        centroids=centroids,
+        clip_vectors=vectors,
+        clip_labels=np.array([show.cast().index(c) for c in codes]),
+    )
+    result = {
+        "provisional": provisional,
+        "source_job": str(job),
+        "accepted": {
+            c: [a["id"] for a in accepted if a["code"] == c] for c in show.cast()
+        },
+        "decisions": decisions,
+        "leave_one_out_accuracy": round(hits / len(accepted), 4),
+        "leave_one_out": details,
+        "centroid_similarity": {
+            f"{a}-{b}": round(float(centroids[i] @ centroids[j]), 3)
+            for i, a in enumerate(show.cast())
+            for j, b in enumerate(show.cast())
+            if i < j
+        },
+    }
     dump(show.voices() / "enrolled.json", result)
-    log(f"  등록 완료 · leave-one-out {hits}/{len(accepted)} ({hits / len(accepted):.0%})")
+    log(
+        f"  등록 완료 · leave-one-out {hits}/{len(accepted)} ({hits / len(accepted):.0%})"
+    )
     return result
 
 
-AUTO_MIN_LINES = 3          # a member needs this many name-tagged lines to be enrolled automatically
+AUTO_MIN_LINES = (
+    3  # a member needs this many name-tagged lines to be enrolled automatically
+)
 AUTO_MAX_LINES = 40
 AUTO_MIN_MS = 1000
 
@@ -160,7 +219,8 @@ AUTO_MIN_MS = 1000
 def from_captions(job, attached, vectors, found, log=print):
     """First episode of a new show: enrol voices from lines whose on-screen name tag names the speaker.
     Measured on a test episode: 129 tagged lines gave the same accuracy as 32 clips a person had confirmed
-    (reference 77.8 % vs 78.1 %). Members with too few tagged lines stay unenrolled (content decides for them)."""
+    (reference 77.8 % vs 78.1 %). Members with too few tagged lines stay unenrolled (content decides for them).
+    """
     cast = show.cast()
     order = {a["n"]: i for i, a in enumerate(attached)}
     by_n = {a["n"]: a for a in attached}
@@ -171,29 +231,72 @@ def from_captions(job, attached, vectors, found, log=print):
         if f.get("how") != "tag" or f.get("code") not in picks or not a:
             continue
         span = a["speech_span_ms"]
-        if not span or span[1] - span[0] < AUTO_MIN_MS or {"song", "no_speech"} & set(a["flags"]):
+        if (
+            not span
+            or span[1] - span[0] < AUTO_MIN_MS
+            or {"song", "no_speech"} & set(a["flags"])
+        ):
             continue
         picks[f["code"]].append(n)
-    enrolled = {c: sorted(ns)[:AUTO_MAX_LINES] for c, ns in picks.items() if len(ns) >= AUTO_MIN_LINES}
+    enrolled = {
+        c: sorted(ns)[:AUTO_MAX_LINES]
+        for c, ns in picks.items()
+        if len(ns) >= AUTO_MIN_LINES
+    }
     missing = [c for c in cast if c not in enrolled]
     if not enrolled:
-        log("  이름표 자막이 부족해 목소리를 자동 등록하지 못했어요 (이번 회차는 내용으로만 화자 판단)")
-        dump(show.voices() / "enrolled.json", {"provisional": True, "source": "captions", "source_job": str(job),
-                                               "accepted": {}, "missing": missing})
+        log(
+            "  이름표 자막이 부족해 목소리를 자동 등록하지 못했어요 (이번 회차는 내용으로만 화자 판단)"
+        )
+        dump(
+            show.voices() / "enrolled.json",
+            {
+                "provisional": True,
+                "source": "captions",
+                "source_job": str(job),
+                "accepted": {},
+                "missing": missing,
+            },
+        )
         return None
     rows = [(n, code) for code, ns in enrolled.items() for n in ns]
     clip_vectors = np.stack([vectors[order[n]] for n, _ in rows])
     clip_labels = np.array([cast.index(code) for _, code in rows])
-    centroids = np.stack([(lambda v: v / (np.linalg.norm(v) or 1))(clip_vectors[clip_labels == k].mean(axis=0))
-                          if np.any(clip_labels == k) else np.zeros(clip_vectors.shape[1]) for k in range(len(cast))])
+    centroids = np.stack(
+        [
+            (
+                (lambda v: v / (np.linalg.norm(v) or 1))(
+                    clip_vectors[clip_labels == k].mean(axis=0)
+                )
+                if np.any(clip_labels == k)
+                else np.zeros(clip_vectors.shape[1])
+            )
+            for k in range(len(cast))
+        ]
+    )
     show.voices().mkdir(parents=True, exist_ok=True)
-    np.savez(show.voices() / "centroids.npz", codes=np.array(cast), centroids=centroids,
-             clip_vectors=clip_vectors, clip_labels=clip_labels)
-    result = {"provisional": True, "source": "captions", "source_job": str(job),
-              "accepted": {c: [f"{Path(job).name}:{n}" for n in ns] for c, ns in enrolled.items()}, "missing": missing}
+    np.savez(
+        show.voices() / "centroids.npz",
+        codes=np.array(cast),
+        centroids=centroids,
+        clip_vectors=clip_vectors,
+        clip_labels=clip_labels,
+    )
+    result = {
+        "provisional": True,
+        "source": "captions",
+        "source_job": str(job),
+        "accepted": {
+            c: [f"{Path(job).name}:{n}" for n in ns] for c, ns in enrolled.items()
+        },
+        "missing": missing,
+    }
     dump(show.voices() / "enrolled.json", result)
-    log("  화면 이름표로 목소리 자동 등록: " + ", ".join(f"{c} {len(ns)}줄" for c, ns in enrolled.items())
-        + (f" · 이름표 부족(내용으로 판단): {', '.join(missing)}" if missing else ""))
+    log(
+        "  화면 이름표로 목소리 자동 등록: "
+        + ", ".join(f"{c} {len(ns)}줄" for c, ns in enrolled.items())
+        + (f" · 이름표 부족(내용으로 판단): {', '.join(missing)}" if missing else "")
+    )
     return result
 
 

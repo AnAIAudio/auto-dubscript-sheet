@@ -33,15 +33,44 @@ BATCH = 100
 PARALLEL = 3
 MAX_TAGS = 3
 TAG = re.compile(r"^[a-z][a-z' -]{0,23}$")
-LAUGH_WORDS = ("laugh", "chuckl", "giggl", "playful", "teasing", "joking", "amused", "sarcastic", "bittersweet", "wry")
+LAUGH_WORDS = (
+    "laugh",
+    "chuckl",
+    "giggl",
+    "playful",
+    "teasing",
+    "joking",
+    "amused",
+    "sarcastic",
+    "bittersweet",
+    "wry",
+)
 SAD_WORDS = ("sad", "cry", "crying", "sob", "depressed", "grief", "upset", "devastated")
 SHOUT_WORDS = ("shout", "yell", "scream", "excited", "angry", "cheer")
 
-SCHEMA = {"type": "object", "additionalProperties": False, "required": ["tags"],
-          "properties": {"tags": {"type": "array", "items": {
-              "type": "object", "additionalProperties": False, "required": ["n", "t"],
-              "properties": {"n": {"type": "integer"},
-                             "t": {"type": "array", "items": {"type": "string"}, "maxItems": MAX_TAGS}}}}}}
+SCHEMA = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["tags"],
+    "properties": {
+        "tags": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["n", "t"],
+                "properties": {
+                    "n": {"type": "integer"},
+                    "t": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "maxItems": MAX_TAGS,
+                    },
+                },
+            },
+        }
+    },
+}
 
 PROMPT = """You add voice-acting emotion tags for a Latin American Spanish AI dub (ElevenLabs audio tags) of {program}.
 Each line below has: n, s (speaker code), ko (original Korean), es (Spanish line to be voiced), and sometimes
@@ -92,13 +121,21 @@ def prefix(row):
 
 
 def _voiced(row):
-    return bool(row["es"].strip()) and row["speaker"] != "" and row["es"] != rules.compiled()["rules"]["song_text"]
+    return (
+        bool(row["es"].strip())
+        and row["speaker"] != ""
+        and row["es"] != rules.compiled()["rules"]["song_text"]
+    )
 
 
 def _conflict(tags, cue):
     """Sound and tags pull different ways: worth a listen."""
     words = " ".join(tags)
-    if cue.get("laugh", 0) >= 0.25 and any(w in words for w in SAD_WORDS) and not any(w in words for w in LAUGH_WORDS):
+    if (
+        cue.get("laugh", 0) >= 0.25
+        and any(w in words for w in SAD_WORDS)
+        and not any(w in words for w in LAUGH_WORDS)
+    ):
         return "웃음기가 있는데 슬픔 태그"
     if cue.get("loud", 0) >= 3 and not any(w in words for w in SHOUT_WORDS):
         return "아주 큰 소리인데 고함·흥분 태그 없음"
@@ -113,7 +150,11 @@ def run(job, final, cues=None, briefing_text="", ask=claude_cli.ask, log=print):
     began = time.monotonic()
     voiced = [r for r in final if _voiced(r)]
     program = show.current().text("program", "a Korean TV show")
-    episode = f"\nAbout this episode (for the scene):\n{briefing_text[:1500]}\n" if briefing_text else ""
+    episode = (
+        f"\nAbout this episode (for the scene):\n{briefing_text[:1500]}\n"
+        if briefing_text
+        else ""
+    )
 
     def line(r):
         item = {"n": r["n"], "s": r["speaker"], "ko": r["ko"], "es": r["es"]}
@@ -122,12 +163,20 @@ def run(job, final, cues=None, briefing_text="", ask=claude_cli.ask, log=print):
             item["cue"] = h
         return item
 
-    batches = [voiced[i:i + BATCH] for i in range(0, len(voiced), BATCH)]
-    prompts = [PROMPT.replace("{program}", program).replace("{episode}", episode)
-               .replace("{lines}", "\n".join(json.dumps(line(r), ensure_ascii=False) for r in b)) for b in batches]
+    batches = [voiced[i : i + BATCH] for i in range(0, len(voiced), BATCH)]
+    prompts = [
+        PROMPT.replace("{program}", program)
+        .replace("{episode}", episode)
+        .replace(
+            "{lines}", "\n".join(json.dumps(line(r), ensure_ascii=False) for r in b)
+        )
+        for b in batches
+    ]
     tags, called = {}, 0
     with ThreadPoolExecutor(PARALLEL) as pool:
-        for (answer, new), batch in zip(pool.map(lambda p: _ask_cached(folder, p, ask), prompts), batches):
+        for (answer, new), batch in zip(
+            pool.map(lambda p: _ask_cached(folder, p, ask), prompts), batches
+        ):
             called += new
             allowed = {r["n"] for r in batch}
             for item in answer.get("tags", []):
@@ -148,32 +197,51 @@ def run(job, final, cues=None, briefing_text="", ask=claude_cli.ask, log=print):
     for t in tags.values():
         for w in t:
             counts[w] = counts.get(w, 0) + 1
-    report = {"lines": len(voiced), "tagged": len(tags), "batches": len(batches), "called": called, "checks": checks,
-              "top_tags": sorted(counts.items(), key=lambda kv: -kv[1])[:25],
-              "seconds": round(time.monotonic() - began), "at": time.strftime("%Y-%m-%d %H:%M")}
+    report = {
+        "lines": len(voiced),
+        "tagged": len(tags),
+        "batches": len(batches),
+        "called": called,
+        "checks": checks,
+        "top_tags": sorted(counts.items(), key=lambda kv: -kv[1])[:25],
+        "seconds": round(time.monotonic() - began),
+        "at": time.strftime("%Y-%m-%d %H:%M"),
+    }
     dump(job / "emotion_report.json", report)
-    log(f"  대사 {len(voiced)}줄 중 태그 {len(tags)}줄 · 묶음 {len(batches)}개 (새로 호출 {called}) · 확인 {checks}줄 · "
-        f"많이 쓴 태그 {report['top_tags'][:6]}")
+    log(
+        f"  대사 {len(voiced)}줄 중 태그 {len(tags)}줄 · 묶음 {len(batches)}개 (새로 호출 {called}) · 확인 {checks}줄 · "
+        f"많이 쓴 태그 {report['top_tags'][:6]}"
+    )
     return final, report
 
 
 def tag_finished(job, episode, log=print):
     """Emotion tags for an episode that is already done (and maybe reviewed), without translating again:
-    sound cues → tags on the reviewed lines → tags saved into final.json → delivery sheet and check list rewritten."""
+    sound cues → tags on the reviewed lines → tags saved into final.json → delivery sheet and check list rewritten.
+    """
     from ct.review import review_apply, review_list
     from ct.workbooks import export
+
     job = Path(job)
     st = review_apply.state(job)
     attached = load(job / "attached.json")
     log("[5-2] 소리 단서")
     cues = sound_cues.compute(job, attached, job / "audio.flac", log=log)
     log(f"  {sound_cues.summary(cues)}")
-    notes = (job / "episode_notes.md").read_text("utf-8") if (job / "episode_notes.md").is_file() else ""
+    notes = (
+        (job / "episode_notes.md").read_text("utf-8")
+        if (job / "episode_notes.md").is_file()
+        else ""
+    )
     log("[8-4] 감정 태그")
-    rows = review_apply.current_rows(st)               # the person's corrections count (speaker matters for the tag)
+    rows = review_apply.current_rows(
+        st
+    )  # the person's corrections count (speaker matters for the tag)
     rows, report = run(job, rows, cues, notes, log=log)
     tagged = {r["n"]: r for r in rows}
-    for row in st["final"]["rows"]:                   # kept in final.json so later review exports keep the tags
+    for row in st["final"][
+        "rows"
+    ]:  # kept in final.json so later review exports keep the tags
         row["emotion"] = tagged[row["n"]]["emotion"]
         row["flags"] = tagged[row["n"]]["flags"]
         if tagged[row["n"]].get("emotion_check"):
@@ -184,11 +252,22 @@ def tag_finished(job, episode, log=print):
     template = Path(st["final"]["template"])
     target, info = export.export(job, template, st["template_rows"], rows, episode)
     if st["final"].get("generated_template"):
-        target = target.replace(target.with_name(target.stem + "_템플릿없음_검토용.xlsx"))
+        target = target.replace(
+            target.with_name(target.stem + "_템플릿없음_검토용.xlsx")
+        )
     done = set(st["corrections"])
-    listed = [i for i in review_list.build(rows, st["template_rows"], st["issues"], done=done) if i["n"] not in done]
-    review_list.write(job / "out" / f"EP{episode:02d}_확인목록.xlsx", listed,
-                      [f"EP{episode:02d} · 검토 반영 {len(done)}행 · 남은 확인 {len(listed)}행 · 감정 태그 {report['tagged']}줄"])
+    listed = [
+        i
+        for i in review_list.build(rows, st["template_rows"], st["issues"], done=done)
+        if i["n"] not in done
+    ]
+    review_list.write(
+        job / "out" / f"EP{episode:02d}_확인목록.xlsx",
+        listed,
+        [
+            f"EP{episode:02d} · 검토 반영 {len(done)}행 · 남은 확인 {len(listed)}행 · 감정 태그 {report['tagged']}줄"
+        ],
+    )
     dump(job / "final_reviewed.json", {"rows": rows})
     log(f"  {target.name} · 확인 목록 {len(listed)}행")
     return report
@@ -196,7 +275,10 @@ def tag_finished(job, episode, log=print):
 
 if __name__ == "__main__":
     import argparse
-    parser = argparse.ArgumentParser(description="끝난 회차에 감정 태그만 추가 (번역은 다시 안 함)")
+
+    parser = argparse.ArgumentParser(
+        description="끝난 회차에 감정 태그만 추가 (번역은 다시 안 함)"
+    )
     parser.add_argument("--show", required=True)
     parser.add_argument("--ep", type=int, required=True)
     a = parser.parse_args()

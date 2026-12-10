@@ -68,6 +68,8 @@ docker compose exec app python -m ct.services.setup
 
 ```bash
 docker build --platform linux/amd64 --target test -t dubscript-tests .
+docker run --rm dubscript-tests black --check ct tests
+docker run --rm dubscript-tests ruff check --no-cache ct tests
 docker run --rm dubscript-tests
 ```
 

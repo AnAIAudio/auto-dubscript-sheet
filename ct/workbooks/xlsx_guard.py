@@ -14,7 +14,11 @@ from zipfile import ZipFile
 from lxml import etree
 from openpyxl import load_workbook
 from openpyxl.cell.cell import MergedCell
-from openpyxl.utils.cell import column_index_from_string, coordinate_from_string, get_column_letter
+from openpyxl.utils.cell import (
+    column_index_from_string,
+    coordinate_from_string,
+    get_column_letter,
+)
 
 from ct.core.util import dump
 
@@ -31,10 +35,14 @@ def sheet_parts(zip_file):
     root = etree.fromstring(zip_file.read("xl/workbook.xml"))
     rels = etree.fromstring(zip_file.read("xl/_rels/workbook.xml.rels"))
     targets = {r.get("Id"): r.get("Target") for r in rels}
-    return {s.get("name"): posixpath.normpath(
-        targets[s.get(REL + "id")].lstrip("/") if targets[s.get(REL + "id")].startswith("/")
-        else "xl/" + targets[s.get(REL + "id")]
-    ) for s in root.iter(NS + "sheet")}
+    return {
+        s.get("name"): posixpath.normpath(
+            targets[s.get(REL + "id")].lstrip("/")
+            if targets[s.get(REL + "id")].startswith("/")
+            else "xl/" + targets[s.get(REL + "id")]
+        )
+        for s in root.iter(NS + "sheet")
+    }
 
 
 def xml_cell_value(cell, value):
@@ -59,8 +67,16 @@ def xml_cell_value(cell, value):
                 node.text = value.isoformat(timespec="milliseconds")
             else:
                 cell.set("t", "n")
-                seconds = value.total_seconds() if isinstance(value, timedelta) else (
-                    value.hour * 3600 + value.minute * 60 + value.second + value.microsecond / 1e6)
+                seconds = (
+                    value.total_seconds()
+                    if isinstance(value, timedelta)
+                    else (
+                        value.hour * 3600
+                        + value.minute * 60
+                        + value.second
+                        + value.microsecond / 1e6
+                    )
+                )
                 node.text = str(seconds / 86400)
         else:
             cell.set("t", "n")
@@ -87,12 +103,25 @@ def xml_patch(source, output, changes):
                         letters, idx = coordinate_from_string(coordinate)
                         row = rows[str(idx)]
                         cell = etree.Element(NS + "c", r=coordinate)
-                        after = next((other for other in row if other.tag == NS + "c" and
-                                      column_index_from_string(coordinate_from_string(other.get("r"))[0]) >
-                                      column_index_from_string(letters)), None)
-                        row.insert(row.index(after) if after is not None else len(row), cell)
+                        after = next(
+                            (
+                                other
+                                for other in row
+                                if other.tag == NS + "c"
+                                and column_index_from_string(
+                                    coordinate_from_string(other.get("r"))[0]
+                                )
+                                > column_index_from_string(letters)
+                            ),
+                            None,
+                        )
+                        row.insert(
+                            row.index(after) if after is not None else len(row), cell
+                        )
                     xml_cell_value(cell, value)
-                data = etree.tostring(root, encoding="UTF-8", xml_declaration=data.startswith(b"<?xml"))
+                data = etree.tostring(
+                    root, encoding="UTF-8", xml_declaration=data.startswith(b"<?xml")
+                )
             outgoing.writestr(item, data)
 
 
@@ -111,12 +140,22 @@ def openpyxl_patch(source, output, changes):
     finally:
         wb.close()
     # openpyxl always updates the package's modified timestamp on save.
-    with ZipFile(source) as original, ZipFile(temporary) as generated, ZipFile(output, "w") as final:
+    with (
+        ZipFile(source) as original,
+        ZipFile(temporary) as generated,
+        ZipFile(output, "w") as final,
+    ):
         core = "docProps/core.xml"
         original_metadata = original.read(core) if core in original.namelist() else None
         for member in generated.infolist():
-            final.writestr(member, original_metadata if member.filename == core and original_metadata is not None
-                           else generated.read(member))
+            final.writestr(
+                member,
+                (
+                    original_metadata
+                    if member.filename == core and original_metadata is not None
+                    else generated.read(member)
+                ),
+            )
 
 
 def blank_xml_values(data, coordinates, remove_new=()):
@@ -137,7 +176,12 @@ def blank_xml_values(data, coordinates, remove_new=()):
 def verify(source, output, changes):
     errors, changed_parts = [], []
     if not output.exists():
-        return {"ok": False, "errors": ["출력 파일 없음"], "changed_parts": [], "target_cells": len(changes)}
+        return {
+            "ok": False,
+            "errors": ["출력 파일 없음"],
+            "changed_parts": [],
+            "target_cells": len(changes),
+        }
     with ZipFile(source) as a, ZipFile(output) as b:
         a_names, b_names = set(a.namelist()), set(b.namelist())
         if a_names != b_names:
@@ -160,7 +204,9 @@ def verify(source, output, changes):
                 errors.append(f"비대상 ZIP 파트 변경 {part}")
                 continue
             original_cells = {c.get("r") for c in etree.fromstring(aa).iter(NS + "c")}
-            if blank_xml_values(aa, targets) != blank_xml_values(bb, targets, targets - original_cells):
+            if blank_xml_values(aa, targets) != blank_xml_values(
+                bb, targets, targets - original_cells
+            ):
                 errors.append(f"대상 값 밖 시트 XML 변경 {part}")
     wa, wb = open_book(source), open_book(output)
     try:
@@ -186,13 +232,22 @@ def verify(source, output, changes):
                 if isinstance(expected, float) and isinstance(bc.value, (float, int)):
                     equal = abs(expected - bc.value) < 1e-12
                 else:
-                    equal = bc.value == expected or (expected == "" and bc.value is None)
-                if not equal or (not isinstance(expected, str) and ac.data_type != bc.data_type):
+                    equal = bc.value == expected or (
+                        expected == "" and bc.value is None
+                    )
+                if not equal or (
+                    not isinstance(expected, str) and ac.data_type != bc.data_type
+                ):
                     errors.append(f"대상 값 또는 타입 불일치 {name}!{coord}")
     finally:
         wa.close()
         wb.close()
-    return {"ok": not errors, "errors": errors, "changed_parts": changed_parts, "target_cells": len(changes)}
+    return {
+        "ok": not errors,
+        "errors": errors,
+        "changed_parts": changed_parts,
+        "target_cells": len(changes),
+    }
 
 
 def write_checked(source, output, report, changes, methods=(openpyxl_patch, xml_patch)):

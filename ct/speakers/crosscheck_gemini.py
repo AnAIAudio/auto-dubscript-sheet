@@ -8,9 +8,9 @@ Company approval for sending episode audio to the free Gemini API: confirmed by 
 """
 
 import base64
-import os
 import hashlib
 import json
+import os
 import time
 from pathlib import Path
 
@@ -20,24 +20,48 @@ from ct.core.util import dump, ffmpeg, load
 from ct.services import keys
 from ct.shows import show
 
-MODEL = os.environ.get("AUTO_DUBSCRIPT_SHEET_GEMINI_MODEL") or os.environ.get("JWTOOL_GEMINI_MODEL", "gemini-3-flash-preview")
+MODEL = os.environ.get("AUTO_DUBSCRIPT_SHEET_GEMINI_MODEL") or os.environ.get(
+    "JWTOOL_GEMINI_MODEL", "gemini-3-flash-preview"
+)
 # 2026-11-26 free tier: 2.5 Flash closed to new accounts; 3.5–3.8 Flash overloaded (503); 3.1 Flash Lite answers
 # fast but scored 8/19 on the truth rows (no gain).
 SCENE_MAX_MS = 60_000
 LEAD_MS = 3_000
 REF_CLIPS = 2
-LIMITS = {"rpm": 8, "rpd": 20}   # free tier for gemini-3-flash: 20 requests/day/model (measured 2026-11-27)
+LIMITS = {
+    "rpm": 8,
+    "rpd": 20,
+}  # free tier for gemini-3-flash: 20 requests/day/model (measured 2026-11-27)
 LEDGER = Path.home() / ".jwtool" / "gemini_usage.json"
 PROMPT_VERSION = 1
-THINKING = "low"        # default thinking took ~5 min and 10k thought tokens per scene
+THINKING = "low"  # default thinking took ~5 min and 10k thought tokens per scene
+
 
 def schema():
     answers = [*show.cast(), "OTRO", "NADIE"]
-    return {"type": "OBJECT", "required": ["rows"], "properties": {"rows": {"type": "ARRAY", "items": {
-        "type": "OBJECT", "required": ["n", "speaker", "confidence", "reason"],
-        "properties": {"n": {"type": "INTEGER"}, "speaker": {"type": "STRING", "enum": answers},
-                       "confidence": {"type": "STRING", "enum": ["alta", "media", "baja"]},
-                       "reason": {"type": "STRING"}}}}}}
+    return {
+        "type": "OBJECT",
+        "required": ["rows"],
+        "properties": {
+            "rows": {
+                "type": "ARRAY",
+                "items": {
+                    "type": "OBJECT",
+                    "required": ["n", "speaker", "confidence", "reason"],
+                    "properties": {
+                        "n": {"type": "INTEGER"},
+                        "speaker": {"type": "STRING", "enum": answers},
+                        "confidence": {
+                            "type": "STRING",
+                            "enum": ["alta", "media", "baja"],
+                        },
+                        "reason": {"type": "STRING"},
+                    },
+                },
+            }
+        },
+    }
+
 
 INSTRUCTIONS = """Eres experto en identificar voces en {program}.
 Primero escucharás voces de referencia de los integrantes del elenco: {cast}.
@@ -67,11 +91,27 @@ def references(job_of_enrolment, log=print):
     for code in show.cast():
         path = folder / f"{code}.flac"
         if not path.is_file():
-            chosen = sorted(accepted[code], key=lambda i: clips[i]["span_ms"][0] - clips[i]["span_ms"][1])[:REF_CLIPS]
+            chosen = sorted(
+                accepted[code],
+                key=lambda i: clips[i]["span_ms"][0] - clips[i]["span_ms"][1],
+            )[:REF_CLIPS]
             parts = [show.voices() / clips[i]["file"] for i in chosen]
             inputs = [arg for p in parts for arg in ("-i", p)]
-            ffmpeg(*inputs, "-filter_complex", "".join(f"[{i}:a]" for i in range(len(parts)))
-                   + f"concat=n={len(parts)}:v=0:a=1[a]", "-map", "[a]", "-ar", 16000, "-ac", 1, "-c:a", "flac", path)
+            ffmpeg(
+                *inputs,
+                "-filter_complex",
+                "".join(f"[{i}:a]" for i in range(len(parts)))
+                + f"concat=n={len(parts)}:v=0:a=1[a]",
+                "-map",
+                "[a]",
+                "-ar",
+                16000,
+                "-ac",
+                1,
+                "-c:a",
+                "flac",
+                path,
+            )
         out[code] = path
     return out
 
@@ -87,24 +127,40 @@ def scenes(rows, speakers):
             continue
         start = max(0, ordered[i]["start_ms"] + ordered[i]["offset_ms"] - LEAD_MS)
         members, j = [], i
-        while j < len(ordered) and ordered[j]["end_ms"] + ordered[j]["offset_ms"] - start <= SCENE_MAX_MS:
+        while (
+            j < len(ordered)
+            and ordered[j]["end_ms"] + ordered[j]["offset_ms"] - start <= SCENE_MAX_MS
+        ):
             members.append(ordered[j])
             j += 1
-        if not members:            # a single row longer than a scene
+        if not members:  # a single row longer than a scene
             members, j = [ordered[i]], i + 1
         end = max(r["end_ms"] + r["offset_ms"] for r in members) + 1000
         # anchors just before the first question help orientation
-        before = [r for r in ordered[max(0, i - 3):i] if r["end_ms"] + r["offset_ms"] > start]
-        result.append({"start_ms": start, "end_ms": end, "rows": before + members,
-                       "ask": [r["n"] for r in members if level[r["n"]] != "auto"]})
+        before = [
+            r
+            for r in ordered[max(0, i - 3) : i]
+            if r["end_ms"] + r["offset_ms"] > start
+        ]
+        result.append(
+            {
+                "start_ms": start,
+                "end_ms": end,
+                "rows": before + members,
+                "ask": [r["n"] for r in members if level[r["n"]] != "auto"],
+            }
+        )
         i = j
     return result
 
 
 def scene_payload(scene, final_speaker, level):
     def rel(r):
-        return [round((r["start_ms"] + r["offset_ms"] - scene["start_ms"]) / 1000, 1),
-                round((r["end_ms"] + r["offset_ms"] - scene["start_ms"]) / 1000, 1)]
+        return [
+            round((r["start_ms"] + r["offset_ms"] - scene["start_ms"]) / 1000, 1),
+            round((r["end_ms"] + r["offset_ms"] - scene["start_ms"]) / 1000, 1),
+        ]
+
     anchors, ask = [], []
     for r in scene["rows"]:
         item = {"n": r["n"], "t": rel(r), "ko": r["ko"]}
@@ -124,7 +180,9 @@ class Limiter:
             now = self.clock()
             entries = [t for t in load(self.ledger, []) if now - t < 86400]
             if len(entries) >= LIMITS["rpd"]:
-                raise GeminiQuota(f"Gemini 하루 한도({LIMITS['rpd']}회) 도달. 내일 다시 실행하면 이어서 해요.")
+                raise GeminiQuota(
+                    f"Gemini 하루 한도({LIMITS['rpd']}회) 도달. 내일 다시 실행하면 이어서 해요."
+                )
             minute = [t for t in entries if now - t < 60]
             if len(minute) < LIMITS["rpm"]:
                 return
@@ -139,25 +197,57 @@ def _b64(path):
     return base64.b64encode(Path(path).read_bytes()).decode()
 
 
-def ask_scene(scene_audio, refs, payload, key, session=requests, sleep=time.sleep, log=print):
-    parts = [{"text": INSTRUCTIONS.format(program=show.current().text('program', 'un programa coreano'), codes=', '.join(show.cast()), cast=", ".join(f"{c} ({show.names()[c]})" for c in show.cast()),
-                                          dur=round(payload["duration_s"]))}]
+def ask_scene(
+    scene_audio, refs, payload, key, session=requests, sleep=time.sleep, log=print
+):
+    parts = [
+        {
+            "text": INSTRUCTIONS.format(
+                program=show.current().text("program", "un programa coreano"),
+                codes=", ".join(show.cast()),
+                cast=", ".join(f"{c} ({show.names()[c]})" for c in show.cast()),
+                dur=round(payload["duration_s"]),
+            )
+        }
+    ]
     for code, path in refs.items():
-        parts += [{"text": f"Voz de referencia {code}:"},
-                  {"inline_data": {"mime_type": "audio/flac", "data": _b64(path)}}]
-    parts += [{"text": "Escena:"}, {"inline_data": {"mime_type": "audio/flac", "data": _b64(scene_audio)}},
-              {"text": json.dumps({k: payload[k] for k in ("anchors", "ask")}, ensure_ascii=False)}]
+        parts += [
+            {"text": f"Voz de referencia {code}:"},
+            {"inline_data": {"mime_type": "audio/flac", "data": _b64(path)}},
+        ]
+    parts += [
+        {"text": "Escena:"},
+        {"inline_data": {"mime_type": "audio/flac", "data": _b64(scene_audio)}},
+        {
+            "text": json.dumps(
+                {k: payload[k] for k in ("anchors", "ask")}, ensure_ascii=False
+            )
+        },
+    ]
     return generate(parts, schema(), key, session=session, sleep=sleep, log=log)
 
 
-def generate(parts, schema, key, session=requests, sleep=time.sleep, log=print, thinking=THINKING):
+def generate(
+    parts, schema, key, session=requests, sleep=time.sleep, log=print, thinking=THINKING
+):
     """One Gemini call with JSON output; retries 429/5xx/network errors, raises GeminiQuota on the daily limit."""
-    body = {"contents": [{"role": "user", "parts": parts}],
-            "generationConfig": {"temperature": 0, "responseMimeType": "application/json", "responseSchema": schema,
-                                 "thinkingConfig": {"thinkingLevel": thinking}}}
+    body = {
+        "contents": [{"role": "user", "parts": parts}],
+        "generationConfig": {
+            "temperature": 0,
+            "responseMimeType": "application/json",
+            "responseSchema": schema,
+            "thinkingConfig": {"thinkingLevel": thinking},
+        },
+    }
     for attempt in range(1, 7):
         try:
-            response = session.post(f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent", headers={"x-goog-api-key": key}, json=body, timeout=180)
+            response = session.post(
+                f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent",
+                headers={"x-goog-api-key": key},
+                json=body,
+                timeout=180,
+            )
         except requests.RequestException as error:
             log(f"  네트워크 오류({type(error).__name__}), 재시도 {attempt}/6")
             sleep(10 * attempt)
@@ -169,7 +259,9 @@ def generate(parts, schema, key, session=requests, sleep=time.sleep, log=print, 
         if response.status_code == 429:
             detail = response.text
             if "PerDay" in detail or "per day" in detail.lower():
-                raise GeminiQuota("Gemini 하루 한도에 걸렸어요. 내일 다시 실행하면 이어서 해요.")
+                raise GeminiQuota(
+                    "Gemini 하루 한도에 걸렸어요. 내일 다시 실행하면 이어서 해요."
+                )
             delay = 30
             try:
                 for d in response.json()["error"].get("details", []):
@@ -183,15 +275,28 @@ def generate(parts, schema, key, session=requests, sleep=time.sleep, log=print, 
         if response.status_code >= 500:
             sleep(10 * attempt)
             continue
-        raise RuntimeError(f"Gemini 요청 실패 HTTP {response.status_code}: {response.text[:300]}")
+        raise RuntimeError(
+            f"Gemini 요청 실패 HTTP {response.status_code}: {response.text[:300]}"
+        )
     raise RuntimeError("Gemini 요청이 6번 연속 실패했어요. 다시 실행하면 이어서 해요.")
 
 
-def run(job, attached, speakers, translated, only_rows=None, log=print, key=None, limiter=None):
+def run(
+    job,
+    attached,
+    speakers,
+    translated,
+    only_rows=None,
+    log=print,
+    key=None,
+    limiter=None,
+):
     job = Path(job)
     key = key or keys.get("gemini")
     if not key:
-        raise RuntimeError("Gemini 키가 없어요. AWS 시크릿의 GEMINI_API_KEY를 확인하세요.")
+        raise RuntimeError(
+            "Gemini 키가 없어요. AWS 시크릿의 GEMINI_API_KEY를 확인하세요."
+        )
     limiter = limiter or Limiter(log=log)
     refs = references(job, log)
     level = {s["n"]: s["level"] for s in speakers}
@@ -205,28 +310,61 @@ def run(job, attached, speakers, translated, only_rows=None, log=print, key=None
     for index, scene in enumerate(all_scenes, 1):
         payload = scene_payload(scene, final, level)
         payload["duration_s"] = (scene["end_ms"] - scene["start_ms"]) / 1000
-        ident = hashlib.sha256(json.dumps([PROMPT_VERSION, MODEL, THINKING, scene["start_ms"], scene["end_ms"], payload,
-                                           sorted(str(p) for p in refs.values())], ensure_ascii=False).encode()).hexdigest()[:20]
+        ident = hashlib.sha256(
+            json.dumps(
+                [
+                    PROMPT_VERSION,
+                    MODEL,
+                    THINKING,
+                    scene["start_ms"],
+                    scene["end_ms"],
+                    payload,
+                    sorted(str(p) for p in refs.values()),
+                ],
+                ensure_ascii=False,
+            ).encode()
+        ).hexdigest()[:20]
         cache = folder / f"scene_{scene['start_ms']:08d}.json"
         cached = load(cache)
         if cached and cached.get("id") == ident:
             result = cached["result"]
         else:
             clip = folder / f".scene_{scene['start_ms']:08d}.flac"
-            ffmpeg("-i", job / "audio.flac", "-af",
-                   f"atrim=start={scene['start_ms'] / 1000:.3f}:end={scene['end_ms'] / 1000:.3f},asetpts=PTS-STARTPTS",
-                   "-c:a", "flac", clip)
+            ffmpeg(
+                "-i",
+                job / "audio.flac",
+                "-af",
+                f"atrim=start={scene['start_ms'] / 1000:.3f}:end={scene['end_ms'] / 1000:.3f},asetpts=PTS-STARTPTS",
+                "-c:a",
+                "flac",
+                clip,
+            )
             limiter.wait()
             began = time.monotonic()
             result, usage = ask_scene(clip, refs, payload, key, log=log)
             limiter.record()
             calls += 1
             clip.unlink(missing_ok=True)
-            dump(cache, {"id": ident, "result": result, "usage": usage, "seconds": round(time.monotonic() - began, 1)})
-            log(f"  장면 {index}/{len(all_scenes)} · 질문 {len(payload['ask'])}행 · {time.monotonic() - began:.0f}초")
+            dump(
+                cache,
+                {
+                    "id": ident,
+                    "result": result,
+                    "usage": usage,
+                    "seconds": round(time.monotonic() - began, 1),
+                },
+            )
+            log(
+                f"  장면 {index}/{len(all_scenes)} · 질문 {len(payload['ask'])}행 · {time.monotonic() - began:.0f}초"
+            )
         for item in result.get("rows", []):
             if item["n"] in scene["ask"]:
                 answers[item["n"]] = item
-    out = {"model": MODEL, "scenes": len(all_scenes), "calls": calls, "answers": answers}
+    out = {
+        "model": MODEL,
+        "scenes": len(all_scenes),
+        "calls": calls,
+        "answers": answers,
+    }
     dump(job / ("gemini_partial.json" if only_rows else "gemini.json"), out)
     return out

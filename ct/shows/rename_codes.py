@@ -65,9 +65,13 @@ def rename(slug, mapping, log=print):
     for key in ("relations", "non_cast", "program"):
         if isinstance(profile.get(key), str):
             profile[key] = _text(profile[key], mapping)
-    profile_path.write_text(json.dumps(profile, ensure_ascii=False, indent=1) + "\n", "utf-8")
+    profile_path.write_text(
+        json.dumps(profile, ensure_ascii=False, indent=1) + "\n", "utf-8"
+    )
     if (base / "style.md").is_file():
-        (base / "style.md").write_text(_text((base / "style.md").read_text("utf-8"), mapping), "utf-8")
+        (base / "style.md").write_text(
+            _text((base / "style.md").read_text("utf-8"), mapping), "utf-8"
+        )
 
     voices = base / "voices"
     changed = 0
@@ -75,7 +79,9 @@ def rename(slug, mapping, log=print):
         data = json.loads(path.read_text("utf-8"))
         new = _swap(data, mapping)
         if new != data:
-            path.write_text(json.dumps(new, ensure_ascii=False, indent=1) + "\n", "utf-8")
+            path.write_text(
+                json.dumps(new, ensure_ascii=False, indent=1) + "\n", "utf-8"
+            )
             changed += 1
     for path in voices.glob("*.npz") if voices.is_dir() else []:
         with np.load(path, allow_pickle=False) as z:
@@ -91,7 +97,9 @@ def rename(slug, mapping, log=print):
             np.savez(path, **arrays)
             changed += 1
     for old, new in mapping.items():
-        for ref in (voices / "refs").glob(f"{old}.*") if (voices / "refs").is_dir() else []:
+        for ref in (
+            (voices / "refs").glob(f"{old}.*") if (voices / "refs").is_dir() else []
+        ):
             ref.rename(ref.with_name(new + ref.suffix))
     log(f"  코드 바꿈 {mapping} · 목소리 파일 {changed}개 갱신")
     return backup

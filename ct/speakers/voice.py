@@ -12,13 +12,14 @@ from ct.core.util import ROOT
 RATE = 16000
 MODEL = "speechbrain/spkrec-ecapa-voxceleb"
 MODEL_DIR = ROOT / "models" / "ecapa"
-MIN_CLIP_MS = 1000          # shorter speech is widened around its centre to this length
-MAX_CLIP_MS = 8000          # longer speech uses its central 8 s
+MIN_CLIP_MS = 1000  # shorter speech is widened around its centre to this length
+MAX_CLIP_MS = 8000  # longer speech uses its central 8 s
 BATCH = 32
 
 
 def load_audio(path):
     import soundfile
+
     data, rate = soundfile.read(str(path), dtype="float32", always_2d=False)
     if rate != RATE:
         raise ValueError(f"{path}: {rate} Hz, 16000 Hz 오디오가 필요해요.")
@@ -45,11 +46,15 @@ class Embedder:
         os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
         import torch
         import torchaudio
+
         if not hasattr(torchaudio, "list_audio_backends"):
             torchaudio.list_audio_backends = lambda: ["soundfile"]
         from speechbrain.inference.speaker import EncoderClassifier
+
         self.torch = torch
-        self.model = EncoderClassifier.from_hparams(source=MODEL, savedir=str(MODEL_DIR), run_opts={"device": "cpu"})
+        self.model = EncoderClassifier.from_hparams(
+            source=MODEL, savedir=str(MODEL_DIR), run_opts={"device": "cpu"}
+        )
 
     def embed(self, audio, spans, progress=None):
         """One L2-normalised 192-d vector per span (ms on the audio timeline)."""
@@ -58,16 +63,18 @@ class Embedder:
         order = sorted(range(len(ranges)), key=lambda i: ranges[i][1] - ranges[i][0])
         vectors = np.zeros((len(spans), 192), dtype=np.float32)
         for offset in range(0, len(order), BATCH):
-            batch = order[offset:offset + BATCH]
-            clips = [audio[ranges[i][0]:ranges[i][1]] for i in batch]
+            batch = order[offset : offset + BATCH]
+            clips = [audio[ranges[i][0] : ranges[i][1]] for i in batch]
             longest = max(len(c) for c in clips)
             block = np.zeros((len(clips), longest), dtype=np.float32)
             for row, clip in enumerate(clips):
-                block[row, :len(clip)] = clip
+                block[row, : len(clip)] = clip
             lengths = torch.tensor([len(c) / longest for c in clips])
             with torch.inference_mode():
                 encoded = self.model.encode_batch(torch.from_numpy(block), lengths)
-            values = torch.nn.functional.normalize(encoded.reshape(len(clips), -1), dim=1).numpy()
+            values = torch.nn.functional.normalize(
+                encoded.reshape(len(clips), -1), dim=1
+            ).numpy()
             vectors[batch] = values
             if progress and (offset // BATCH) % 10 == 0:
                 progress(min(offset + BATCH, len(order)), len(order))

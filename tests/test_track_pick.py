@@ -28,6 +28,7 @@ def fake(words_by_track, calls):
         i = int(path.stem.split("_")[1])
         calls.append(i)
         return words_by_track[i]
+
     return score
 
 
@@ -38,48 +39,87 @@ def test_counts_tracks(four_tracks, one_track):
 
 def test_single_track_makes_no_calls(tmp_path, one_track):
     calls = []
-    track, _ = audio.pick_track(one_track, tmp_path, log=lambda *a: None, scorer=fake({}, calls))
+    track, _ = audio.pick_track(
+        one_track, tmp_path, log=lambda *a: None, scorer=fake({}, calls)
+    )
     assert track == 0 and calls == []
 
 
 def test_picks_dialogue_track_and_remembers(tmp_path, four_tracks):
     calls = []
     scorer = fake({0: 1, 1: 0, 2: 3, 3: 60}, calls)
-    flac, meta = audio.extract(four_tracks, tmp_path, log=lambda *a: None, scorer=scorer)
+    flac, meta = audio.extract(
+        four_tracks, tmp_path, log=lambda *a: None, scorer=scorer
+    )
     assert meta["track"] == 3 and meta["tracks"] == 4
     assert load(tmp_path / "track_pick.json")["words"] == [1, 0, 3, 60]
     assert sorted(calls) == [0, 1, 2, 3]
     # the same video again: cached, no new calls
-    track, _ = audio.pick_track(four_tracks, tmp_path, log=lambda *a: None, scorer=scorer)
+    track, _ = audio.pick_track(
+        four_tracks, tmp_path, log=lambda *a: None, scorer=scorer
+    )
     assert track == 3 and len(calls) == 4
 
 
 def test_track0_kept_when_close(tmp_path, four_tracks):
-    track, _ = audio.pick_track(four_tracks, tmp_path, log=lambda *a: None,
-                                scorer=fake({0: 60, 1: 1, 2: 3, 3: 63}, []))
+    track, _ = audio.pick_track(
+        four_tracks,
+        tmp_path,
+        log=lambda *a: None,
+        scorer=fake({0: 60, 1: 1, 2: 3, 3: 63}, []),
+    )
     assert track == 0
 
 
 def test_failure_falls_back_to_track0(tmp_path, four_tracks):
     def broken(path, seconds):
         raise RuntimeError("Groq down")
+
     logs = []
-    track, pick = audio.pick_track(four_tracks, tmp_path, log=logs.append, scorer=broken)
+    track, pick = audio.pick_track(
+        four_tracks, tmp_path, log=logs.append, scorer=broken
+    )
     assert track == 0 and "error" in pick and "0번" in logs[-1]
-    assert not (tmp_path / "track_pick.json").exists()     # retried next time
+    assert not (tmp_path / "track_pick.json").exists()  # retried next time
 
 
 def test_finished_episode_keeps_its_audio(tmp_path, four_tracks):
     calls = []
-    audio.extract(four_tracks, tmp_path, log=lambda *a: None, scorer=fake({0: 60, 1: 0, 2: 0, 3: 0}, calls))
+    audio.extract(
+        four_tracks,
+        tmp_path,
+        log=lambda *a: None,
+        scorer=fake({0: 60, 1: 0, 2: 0, 3: 0}, calls),
+    )
     (tmp_path / "track_pick.json").unlink()
-    _, meta = audio.extract(four_tracks, tmp_path, log=lambda *a: None, scorer=fake({0: 0, 1: 0, 2: 0, 3: 90}, calls))
-    assert meta["track"] == 0 and len(calls) == 4         # existing audio.flac reused, no new check
+    _, meta = audio.extract(
+        four_tracks,
+        tmp_path,
+        log=lambda *a: None,
+        scorer=fake({0: 0, 1: 0, 2: 0, 3: 90}, calls),
+    )
+    assert (
+        meta["track"] == 0 and len(calls) == 4
+    )  # existing audio.flac reused, no new check
 
 
 def test_has_video(four_tracks, tmp_path):
     assert not audio.has_video(four_tracks)
     path = tmp_path / "v.mp4"
-    ffmpeg("-f", "lavfi", "-i", "color=c=black:s=64x64:d=2", "-f", "lavfi", "-i", "sine=f=440:d=2",
-           "-shortest", "-c:v", "libx264", "-c:a", "aac", path)
+    ffmpeg(
+        "-f",
+        "lavfi",
+        "-i",
+        "color=c=black:s=64x64:d=2",
+        "-f",
+        "lavfi",
+        "-i",
+        "sine=f=440:d=2",
+        "-shortest",
+        "-c:v",
+        "libx264",
+        "-c:a",
+        "aac",
+        path,
+    )
     assert audio.has_video(path)

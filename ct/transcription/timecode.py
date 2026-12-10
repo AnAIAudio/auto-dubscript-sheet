@@ -15,7 +15,11 @@ def parse(value):
 
 def is_comma_text(value):
     """True only for the delivery format: text with a comma before milliseconds."""
-    return isinstance(value, str) and bool(match := CLOCK.fullmatch(value)) and match[4] == ","
+    return (
+        isinstance(value, str)
+        and bool(match := CLOCK.fullmatch(value))
+        and match[4] == ","
+    )
 
 
 def format_ms(ms):

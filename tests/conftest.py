@@ -14,7 +14,9 @@ def _card(shows, slug, **over):
     (shows / slug).mkdir(parents=True)
     profile = json.loads((HERE / "fixture_profile.json").read_text("utf-8"))
     profile.update(slug=slug, **over)
-    (shows / slug / "profile.json").write_text(json.dumps(profile, ensure_ascii=False), "utf-8")
+    (shows / slug / "profile.json").write_text(
+        json.dumps(profile, ensure_ascii=False), "utf-8"
+    )
     shutil.copy(HERE / "fixture_checks.json", shows / slug / "checks.json")
     (shows / slug / "style.md").write_text("# Reglas\n", "utf-8")
 

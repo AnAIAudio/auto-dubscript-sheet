@@ -17,11 +17,27 @@ from ct.translation import lang
 MIN_EDITS = 3
 SECTION = "## Aprendido de revisiones"
 
-SCHEMA = {"type": "object", "additionalProperties": False, "required": ["suggestions"],
-          "properties": {"suggestions": {"type": "array", "items": {
-              "type": "object", "additionalProperties": False, "required": ["id", "rule", "why", "examples"],
-              "properties": {"id": {"type": "string"}, "rule": {"type": "string"}, "why": {"type": "string"},
-                             "examples": {"type": "array", "items": {"type": "integer"}}}}}}}
+SCHEMA = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["suggestions"],
+    "properties": {
+        "suggestions": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["id", "rule", "why", "examples"],
+                "properties": {
+                    "id": {"type": "string"},
+                    "rule": {"type": "string"},
+                    "why": {"type": "string"},
+                    "examples": {"type": "array", "items": {"type": "integer"}},
+                },
+            },
+        }
+    },
+}
 
 PROMPT = """Un revisor nativo corrigió estas líneas de doblaje al español de México (antes → después).
 Propón reglas de estilo CORTAS que expliquen correcciones que se repiten o que reflejan una preferencia clara
@@ -48,7 +64,14 @@ def edits(job):
     for key, c in load(job / "corrections.json", {}).items():
         n = int(key)
         if c.get("es") is not None and c["es"].strip() != final[n]["es"].strip():
-            out.append({"n": n, "ko": final[n]["ko"], "antes": final[n]["es"], "despues": c["es"]})
+            out.append(
+                {
+                    "n": n,
+                    "ko": final[n]["ko"],
+                    "antes": final[n]["es"],
+                    "despues": c["es"],
+                }
+            )
     return out
 
 
@@ -60,15 +83,22 @@ def suggest(job, ask=claude_cli.ask):
         result = {"status": "few_edits", "edits": len(found), "suggestions": []}
         dump(path, result)
         return result
-    prompt = lang.adapt(PROMPT).replace("{style}", show.current().style()).replace(
-        "{edits}", json.dumps(found, ensure_ascii=False, indent=0))
+    prompt = (
+        lang.adapt(PROMPT)
+        .replace("{style}", show.current().style())
+        .replace("{edits}", json.dumps(found, ensure_ascii=False, indent=0))
+    )
     key = hashlib.sha256(prompt.encode()).hexdigest()[:16]
     cached = load(path)
     if cached and cached.get("key") == key:
         return cached
     answer, _ = ask(prompt, SCHEMA)
-    result = {"status": "ok", "key": key, "edits": len(found),
-              "suggestions": [{**s, "applied": False} for s in answer.get("suggestions", [])]}
+    result = {
+        "status": "ok",
+        "key": key,
+        "edits": len(found),
+        "suggestions": [{**s, "applied": False} for s in answer.get("suggestions", [])],
+    }
     dump(path, result)
     return result
 
@@ -83,7 +113,10 @@ def apply_suggestion(job, suggestion_id):
             text = style.read_text("utf-8") if style.is_file() else ""
             if SECTION not in text:
                 text = text.rstrip() + f"\n\n{SECTION}\n"
-            text = text.rstrip() + f"\n- {s['rule']} ({job.name}, {time.strftime('%Y-%m-%d')})\n"
+            text = (
+                text.rstrip()
+                + f"\n- {s['rule']} ({job.name}, {time.strftime('%Y-%m-%d')})\n"
+            )
             style.write_text(text, "utf-8")
             s["applied"] = True
             dump(path, data)

@@ -29,7 +29,10 @@ from ct.shows import show
 from ct.translation import lang, rules
 
 OUT_ROOT = Path("/data/codex_review")
-KINDS = ["번역", "외국어"]          # measured on a test episode: speakers 0 found, names/tone mostly wrong → text only
+KINDS = [
+    "번역",
+    "외국어",
+]  # measured on a test episode: speakers 0 found, names/tone mostly wrong → text only
 RESULT_HEADER = ["번호", "종류", "지금", "제안", "이유", "확신"]
 CONFIDENCE = ["높음", "보통"]
 LOCKED_FLAGS = {"caption_ok", "caption_set_tag", "caption_set_color"}
@@ -99,7 +102,9 @@ def _basis(row):
         return "역할(출연자 아님)"
     if row["voice_guess"] and row["voice_guess"] != row["speaker"]:
         return "내용으로 판단"
-    return {"auto": "목소리 확실", "mid": "목소리 보통", "low": "목소리 약함"}.get(row["voice_level"], "목소리 약함")
+    return {"auto": "목소리 확실", "mid": "목소리 보통", "low": "목소리 약함"}.get(
+        row["voice_level"], "목소리 약함"
+    )
 
 
 def _style_sheet(ws, widths):
@@ -113,17 +118,38 @@ def _style_sheet(ws, widths):
 
 def _show_info(current):
     p = current.profile
-    lines = [f"# 작품정보 · {current.title} ({p.get('title_es', '')})", "",
-             f"- 종류: {'드라마' if p.get('kind') == 'drama' else '예능'} · {p.get('program', '')}", "",
-             "## 화자 코드 (시트의 화자 칸)", "대사에서는 한국어로 부른 길이 그대로 씀 (토토야 → Toto, 토토킹 → Toto King). 아래 표기는 철자 기준이야.", "", "| 코드 | 한국어 이름 | 대사 속 이름 철자 | 부르는 말 |", "|---|---|---|---|"]
+    lines = [
+        f"# 작품정보 · {current.title} ({p.get('title_es', '')})",
+        "",
+        f"- 종류: {'드라마' if p.get('kind') == 'drama' else '예능'} · {p.get('program', '')}",
+        "",
+        "## 화자 코드 (시트의 화자 칸)",
+        "대사에서는 한국어로 부른 길이 그대로 씀 (토토야 → Toto, 토토킹 → Toto King). 아래 표기는 철자 기준이야.",
+        "",
+        "| 코드 | 한국어 이름 | 대사 속 이름 철자 | 부르는 말 |",
+        "|---|---|---|---|",
+    ]
     for c in p["cast"]:
-        lines.append(f"| {c['code']} | {c.get('name_ko', '')} | {c.get('es', '')} | {', '.join(c.get('aliases', []))} |")
-    lines += ["", f"- 안내자(가이드): `{current.guide_code}`",
-              lang.swap("- 출연자가 아닌 사람: 역할명(스페인어 대문자) + 번호, 예: `MESERO 1`, `PILOTO 1`"),
-              lang.swap("- 내레이션: `NARRADOR` · 배경 노래 줄: 화자 빈칸 + `(Canción de fondo)`"),
-              f"- 출연자 아닌 사람 이름 붙이는 법: {p.get('non_cast', '')}", "",
-              "## 관계 (말투를 정함)", p.get("relations", "") or "(없음)", "",
-              "## 말투 지침 (번역에 쓴 그대로)", current.style()]
+        lines.append(
+            f"| {c['code']} | {c.get('name_ko', '')} | {c.get('es', '')} | {', '.join(c.get('aliases', []))} |"
+        )
+    lines += [
+        "",
+        f"- 안내자(가이드): `{current.guide_code}`",
+        lang.swap(
+            "- 출연자가 아닌 사람: 역할명(스페인어 대문자) + 번호, 예: `MESERO 1`, `PILOTO 1`"
+        ),
+        lang.swap(
+            "- 내레이션: `NARRADOR` · 배경 노래 줄: 화자 빈칸 + `(Canción de fondo)`"
+        ),
+        f"- 출연자 아닌 사람 이름 붙이는 법: {p.get('non_cast', '')}",
+        "",
+        "## 관계 (말투를 정함)",
+        p.get("relations", "") or "(없음)",
+        "",
+        "## 말투 지침 (번역에 쓴 그대로)",
+        current.style(),
+    ]
     return "\n".join(lines) + "\n"
 
 
@@ -142,7 +168,20 @@ def export(job, episode):
     book = Workbook()
     ws = book.active
     ws.title = "검수"
-    ws.append(["번호", "시작시간", "종료시간", "화자", lang.ko(), "한국어 원문", "영어", "화자 근거", "잠금", "툴 메모"])
+    ws.append(
+        [
+            "번호",
+            "시작시간",
+            "종료시간",
+            "화자",
+            lang.ko(),
+            "한국어 원문",
+            "영어",
+            "화자 근거",
+            "잠금",
+            "툴 메모",
+        ]
+    )
     for row in rows:
         notes = []
         if row.get("context_fix"):
@@ -151,10 +190,24 @@ def export(job, episode):
             notes.append(f"번역 비평이 고침 (원래: {row.get('es_before_critic', '')})")
         if st["corrections"].get(row["n"]):
             notes.append("사람이 검토함")
-        locked = bool(set(row["flags"]) & LOCKED_FLAGS) or bool((st["corrections"].get(row["n"]) or {}).get("speaker"))
+        locked = bool(set(row["flags"]) & LOCKED_FLAGS) or bool(
+            (st["corrections"].get(row["n"]) or {}).get("speaker")
+        )
         t = tpl[row["n"]]
-        ws.append([row["n"], t["start"], t["end"], row["speaker"], row["es"], row["ko"], row.get("en", ""),
-                   _basis(row), "Y" if locked else "", " / ".join(notes)])
+        ws.append(
+            [
+                row["n"],
+                t["start"],
+                t["end"],
+                row["speaker"],
+                row["es"],
+                row["ko"],
+                row.get("en", ""),
+                _basis(row),
+                "Y" if locked else "",
+                " / ".join(notes),
+            ]
+        )
     for r in ws.iter_rows(min_row=2):
         for cell in r:
             cell.alignment = Alignment(wrap_text=True, vertical="top")
@@ -165,14 +218,20 @@ def export(job, episode):
     book.save(folder / f"검수용_EP{episode:02d}.xlsx")
 
     result_path = folder / "검수결과.xlsx"
-    if not result_path.is_file():                      # never overwrite answers Codex may already have written
+    if (
+        not result_path.is_file()
+    ):  # never overwrite answers Codex may already have written
         form = Workbook()
         ws = form.active
         ws.title = "검수결과"
         ws.append(RESULT_HEADER)
         _style_sheet(ws, [7, 9, 48, 48, 40, 7])
-        kinds = DataValidation(type="list", formula1='"' + ",".join(KINDS) + '"', allow_blank=True)
-        sure = DataValidation(type="list", formula1='"' + ",".join(CONFIDENCE) + '"', allow_blank=True)
+        kinds = DataValidation(
+            type="list", formula1='"' + ",".join(KINDS) + '"', allow_blank=True
+        )
+        sure = DataValidation(
+            type="list", formula1='"' + ",".join(CONFIDENCE) + '"', allow_blank=True
+        )
         ws.add_data_validation(kinds)
         ws.add_data_validation(sure)
         kinds.add("B2:B2000")
@@ -180,9 +239,17 @@ def export(job, episode):
         form.save(result_path)
     (folder / "작품정보.md").write_text(_show_info(current), "utf-8")
     (folder / "CODEX_검수지침.md").write_text(
-        lang.adapt(GUIDE).format(title=current.title, ep=episode), "utf-8")
-    dump(job / "codex_export.json", {"folder": str(folder), "at": time.strftime("%Y-%m-%d %H:%M"),
-                                     "rows_signature": load(job / "rows_signature.json"), "lines": len(rows)})
+        lang.adapt(GUIDE).format(title=current.title, ep=episode), "utf-8"
+    )
+    dump(
+        job / "codex_export.json",
+        {
+            "folder": str(folder),
+            "at": time.strftime("%Y-%m-%d %H:%M"),
+            "rows_signature": load(job / "rows_signature.json"),
+            "lines": len(rows),
+        },
+    )
     return folder
 
 
@@ -194,18 +261,26 @@ def read_results(path):
     else:
         book = load_workbook(path, read_only=True, data_only=True)
         ws = book["검수결과"] if "검수결과" in book.sheetnames else book.worksheets[0]
-        table = [["" if c is None else str(c).strip() for c in row] for row in ws.iter_rows(values_only=True)]
+        table = [
+            ["" if c is None else str(c).strip() for c in row]
+            for row in ws.iter_rows(values_only=True)
+        ]
         book.close()
     if not table:
         return []
     header = [h.strip() for h in table[0]]
     missing = [h for h in RESULT_HEADER if h not in header]
     if missing:
-        raise ValueError(f"검수결과 머리글이 달라요. 없는 칸: {', '.join(missing)} (필요: {' | '.join(RESULT_HEADER)})")
+        raise ValueError(
+            f"검수결과 머리글이 달라요. 없는 칸: {', '.join(missing)} (필요: {' | '.join(RESULT_HEADER)})"
+        )
     at = {h: header.index(h) for h in RESULT_HEADER}
     out = []
     for line, row in enumerate(table[1:], 2):
-        cells = {h: (row[i].strip() if i < len(row) and row[i] else "") for h, i in at.items()}
+        cells = {
+            h: (row[i].strip() if i < len(row) and row[i] else "")
+            for h, i in at.items()
+        }
         if any(cells.values()):
             out.append({**cells, "line": line})
     return out
@@ -219,6 +294,7 @@ def import_results(job, path):
     raw_rows = {r["n"]: r for r in st["final"]["rows"]}
     accepted, rejected = [], []
     for item in read_results(path):
+
         def reject(why):
             rejected.append({"line": item["line"], "n": item["번호"], "why": why})
 
@@ -238,31 +314,51 @@ def import_results(job, path):
             reject("제안이 비어 있음")
             continue
         row = rows[n]
-        entry = {"n": n, "kind": kind, "reason": item["이유"], "confidence": item["확신"] or "보통",
-                 "now": item["지금"], "notes": []}
+        entry = {
+            "n": n,
+            "kind": kind,
+            "reason": item["이유"],
+            "confidence": item["확신"] or "보통",
+            "now": item["지금"],
+            "notes": [],
+        }
         text = proposal.strip()
         if text == row["es"]:
             reject("지금 대사와 같음")
             continue
-        errors = [i["message"] for i in rules.check_row({"n": n, "speaker": row["speaker"], "es": text})
-                  if i["level"] == "error"]
+        errors = [
+            i["message"]
+            for i in rules.check_row({"n": n, "speaker": row["speaker"], "es": text})
+            if i["level"] == "error"
+        ]
         if errors:
             entry["notes"].append("제안에도 규칙 오류: " + "; ".join(errors))
         entry["es"] = text
         if "tcritic_fixed" in raw_rows[n]["flags"]:
             entry["notes"].append("Claude 번역 비평도 이 줄을 고쳤음")
         if item["지금"] and item["지금"].strip() != row["es"].strip():
-            entry["notes"].append("Codex가 본 대사가 지금과 다름 (그 뒤 고쳐졌을 수 있음)")
+            entry["notes"].append(
+                "Codex가 본 대사가 지금과 다름 (그 뒤 고쳐졌을 수 있음)"
+            )
         accepted.append(entry)
     by_n = {}
-    for entry in accepted:                         # one line can get two text proposals: keep both
+    for entry in accepted:  # one line can get two text proposals: keep both
         slot = by_n.setdefault(entry["n"], {"n": entry["n"], "items": []})
         slot["items"].append(entry)
-    result = {"file": Path(path).name, "at": time.strftime("%Y-%m-%d %H:%M"),
-              "rows_signature": load(job / "rows_signature.json"),
-              "lines": len(by_n), "accepted": len(accepted), "rejected": rejected,
-              "suggestions": {str(n): v for n, v in sorted(by_n.items())},
-              "by_kind": {k: sum(e["kind"] == k for e in accepted) for k in KINDS if any(e["kind"] == k for e in accepted)}}
+    result = {
+        "file": Path(path).name,
+        "at": time.strftime("%Y-%m-%d %H:%M"),
+        "rows_signature": load(job / "rows_signature.json"),
+        "lines": len(by_n),
+        "accepted": len(accepted),
+        "rejected": rejected,
+        "suggestions": {str(n): v for n, v in sorted(by_n.items())},
+        "by_kind": {
+            k: sum(e["kind"] == k for e in accepted)
+            for k in KINDS
+            if any(e["kind"] == k for e in accepted)
+        },
+    }
     dump(job / "codex.json", result)
     return result
 
@@ -276,4 +372,4 @@ def suggestions(job):
     return {int(n): v for n, v in data["suggestions"].items()}
 
 
-__all__ = ["export", "import_results", "suggestions", "read_results"]
+__all__ = ["export", "import_results", "read_results", "suggestions"]

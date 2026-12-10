@@ -14,7 +14,7 @@ from ct.shows import show
 
 PER_PERSON = 8
 MIN_MS = 1500
-SCENE_MS = 120_000          # at most one offer per person per 2-minute stretch
+SCENE_MS = 120_000  # at most one offer per person per 2-minute stretch
 
 
 def candidates(job, per_person=PER_PERSON):
@@ -36,15 +36,31 @@ def candidates(job, per_person=PER_PERSON):
             continue
         a = attached[n]
         span = a["speech_span_ms"]
-        flags = set(a["flags"]) | set(row["flags"]) | set(template[n].get("time_flags", []))
+        flags = (
+            set(a["flags"]) | set(row["flags"]) | set(template[n].get("time_flags", []))
+        )
         if not span or span[1] - span[0] < MIN_MS or flags & BAD_FLAGS:
             continue
         v = voice.get(n, {})
-        pool[code].append({"n": n, "code": code, "start_ms": span[0], "margin": v.get("margin", 0),
-                           "voice": v.get("voice_guess"), "unsure": v.get("level") != "auto" or v.get("voice_guess") != code})
+        pool[code].append(
+            {
+                "n": n,
+                "code": code,
+                "start_ms": span[0],
+                "margin": v.get("margin", 0),
+                "voice": v.get("voice_guess"),
+                "unsure": v.get("level") != "auto" or v.get("voice_guess") != code,
+            }
+        )
     offers = []
-    have = {code: sum(1 for n in already if (corrections[n].get("speaker") or final_speaker.get(n)) == code)
-            for code in show.cast()}
+    have = {
+        code: sum(
+            1
+            for n in already
+            if (corrections[n].get("speaker") or final_speaker.get(n)) == code
+        )
+        for code in show.cast()
+    }
     for code, rows in pool.items():
         want = max(0, per_person - have[code])
         if not want:
@@ -64,10 +80,12 @@ def candidates(job, per_person=PER_PERSON):
             if len(picked) >= want // 2:
                 break
             take(r)
-        step = max(1, len(sure) // max(1, want))       # spread the rest evenly over the episode
+        step = max(
+            1, len(sure) // max(1, want)
+        )  # spread the rest evenly over the episode
         for r in sure[::step] + sure:
             take(r)
-        for r in unsure:                                  # not enough sure lines: fill with unsure ones
+        for r in unsure:  # not enough sure lines: fill with unsure ones
             take(r)
         offers += picked
     return sorted(offers, key=lambda r: r["n"])
@@ -82,11 +100,30 @@ def items(job):
     out = []
     for o in candidates(job):
         row = by_n[o["n"]]
-        c = corrections.get(o["n"], {})     # keep an earlier correction of this line when it becomes a sample
-        out.append({"n": o["n"], "start": tpl[o["n"]]["start"], "priority": 0, "speaker": row["speaker"],
-                    "voice": o["voice"] or "-", "es": row["es"], "ko": row["ko"], "en": row.get("en", ""),
-                    "reasons": "툴이 헷갈려한 줄 · 확실하면 가장 많이 배워요" if o["unsure"] else "다른 장면의 견본",
-                    "done": False, "new_speaker": c.get("speaker"), "new_es": c.get("es"), "sample": False})
+        c = corrections.get(
+            o["n"], {}
+        )  # keep an earlier correction of this line when it becomes a sample
+        out.append(
+            {
+                "n": o["n"],
+                "start": tpl[o["n"]]["start"],
+                "priority": 0,
+                "speaker": row["speaker"],
+                "voice": o["voice"] or "-",
+                "es": row["es"],
+                "ko": row["ko"],
+                "en": row.get("en", ""),
+                "reasons": (
+                    "툴이 헷갈려한 줄 · 확실하면 가장 많이 배워요"
+                    if o["unsure"]
+                    else "다른 장면의 견본"
+                ),
+                "done": False,
+                "new_speaker": c.get("speaker"),
+                "new_es": c.get("es"),
+                "sample": False,
+            }
+        )
     return out
 
 

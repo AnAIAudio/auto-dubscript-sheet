@@ -20,29 +20,54 @@ from ct.transcription.timecode import format_ms
 from ct.translation import lang, rules
 
 PROMPT_VERSION = 6
-BATCH = 80                      # fewer batches = the style guide and notes are sent fewer times (was 40)
+BATCH = 80  # fewer batches = the style guide and notes are sent fewer times (was 40)
 CONTEXT_BEFORE, CONTEXT_AFTER = 4, 3
 PARALLEL = 3
 MODEL = "sonnet"
 # MESERO 1 · P.D 1 · P.D (M) · P.D (H) 2 (a tag in brackets may stand for the number)
-ROLE = re.compile(rf"[{lang.UPPER}]+(?:[. ][{lang.UPPER}]+)*(?: \d+| \([{lang.UPPER}]+\)(?: \d+)?)")
-SONG_TEXT = "(Canción de fondo)"      # Spanish; song_text() gives the show's own
+ROLE = re.compile(
+    rf"[{lang.UPPER}]+(?:[. ][{lang.UPPER}]+)*(?: \d+| \([{lang.UPPER}]+\)(?: \d+)?)"
+)
+SONG_TEXT = "(Canción de fondo)"  # Spanish; song_text() gives the show's own
 
 
 def song_text():
     return lang.info()["song"]
 
+
 SCHEMA = {
-    "type": "object", "additionalProperties": False, "required": ["rows", "roles"],
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["rows", "roles"],
     "properties": {
-        "rows": {"type": "array", "items": {
-            "type": "object", "additionalProperties": False,
-            "required": ["n", "speaker", "es"],          # reason and fix only when they say something (saves tokens)
-            "properties": {"n": {"type": "integer"}, "speaker": {"type": "string"}, "es": {"type": "string"},
-                           "speaker_reason": {"type": "string"}, "context_fix": {"type": "string"}}}},
-        "roles": {"type": "array", "items": {
-            "type": "object", "additionalProperties": False, "required": ["code", "who"],
-            "properties": {"code": {"type": "string"}, "who": {"type": "string"}}}},
+        "rows": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": [
+                    "n",
+                    "speaker",
+                    "es",
+                ],  # reason and fix only when they say something (saves tokens)
+                "properties": {
+                    "n": {"type": "integer"},
+                    "speaker": {"type": "string"},
+                    "es": {"type": "string"},
+                    "speaker_reason": {"type": "string"},
+                    "context_fix": {"type": "string"},
+                },
+            },
+        },
+        "roles": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["code", "who"],
+                "properties": {"code": {"type": "string"}, "who": {"type": "string"}},
+            },
+        },
     },
 }
 
@@ -104,7 +129,10 @@ Valores permitidos: {codes}, {guide}, NARRADOR (voz en off del programa, no una 
 def _cue_index(en_srt):
     if not en_srt:
         return {}
-    return {(c["start_ms"], c["end_ms"]): c["text"].replace("\n", " ") for c in read_srt(en_srt)}
+    return {
+        (c["start_ms"], c["end_ms"]): c["text"].replace("\n", " ")
+        for c in read_srt(en_srt)
+    }
 
 
 def _draft_for(es_cues, start, end):
@@ -113,8 +141,11 @@ def _draft_for(es_cues, start, end):
     exact = [c for c in es_cues if c["start_ms"] == start and c["end_ms"] == end]
     if exact:
         return exact[0]["text"].replace("\n", " ")[:300]
-    return " ".join(c["text"].replace("\n", " ") for c in es_cues
-                    if min(end + 500, c["end_ms"]) - max(start - 500, c["start_ms"]) > 0)[:300]
+    return " ".join(
+        c["text"].replace("\n", " ")
+        for c in es_cues
+        if min(end + 500, c["end_ms"]) - max(start - 500, c["start_ms"]) > 0
+    )[:300]
 
 
 def build_rows(attached, speakers, en_srt=None, es_srt=None, english=None):
@@ -126,48 +157,98 @@ def build_rows(attached, speakers, en_srt=None, es_srt=None, english=None):
     rows = []
     for a in attached:
         v = voice[a["n"]]
-        caption = {"caption"} if rules.caption_only(en.get((a["start_ms"], a["end_ms"]), "")) else set()
-        rows.append({"n": a["n"], "time": f"{format_ms(a['start_ms'])[:8]}", "dur_s": round((a["end_ms"] - a["start_ms"]) / 1000, 1),
-                     "ko": a["ko"], "en": en.get((a["start_ms"], a["end_ms"]), "") or english.get(a["n"], {}).get("en_audio", ""),
-                     **({"en_sub": english[a["n"]]["en_sub"]} if english.get(a["n"], {}).get("en_sub") else {}),
-                     **({"voice": {"guess": v["voice_guess"], "level": v["level"],
-                                   "votes": {c: round(x, 2) for c, x in sorted(v["votes"].items(), key=lambda kv: -kv[1])[:2]}}}
-                        if v["voice_guess"] else {}),
-                     "flags": sorted(set(a["flags"]) | set(v["flags"]) | caption),
-                     **({"es_draft": _draft_for(es_cues, a["start_ms"], a["end_ms"])} if es_cues else {})})
+        caption = (
+            {"caption"}
+            if rules.caption_only(en.get((a["start_ms"], a["end_ms"]), ""))
+            else set()
+        )
+        rows.append(
+            {
+                "n": a["n"],
+                "time": f"{format_ms(a['start_ms'])[:8]}",
+                "dur_s": round((a["end_ms"] - a["start_ms"]) / 1000, 1),
+                "ko": a["ko"],
+                "en": en.get((a["start_ms"], a["end_ms"]), "")
+                or english.get(a["n"], {}).get("en_audio", ""),
+                **(
+                    {"en_sub": english[a["n"]]["en_sub"]}
+                    if english.get(a["n"], {}).get("en_sub")
+                    else {}
+                ),
+                **(
+                    {
+                        "voice": {
+                            "guess": v["voice_guess"],
+                            "level": v["level"],
+                            "votes": {
+                                c: round(x, 2)
+                                for c, x in sorted(
+                                    v["votes"].items(), key=lambda kv: -kv[1]
+                                )[:2]
+                            },
+                        }
+                    }
+                    if v["voice_guess"]
+                    else {}
+                ),
+                "flags": sorted(set(a["flags"]) | set(v["flags"]) | caption),
+                **(
+                    {"es_draft": _draft_for(es_cues, a["start_ms"], a["end_ms"])}
+                    if es_cues
+                    else {}
+                ),
+            }
+        )
     return rows
 
 
 def batches(rows, size=BATCH):
-    return [rows[i:i + size] for i in range(0, len(rows), size)]
+    return [rows[i : i + size] for i in range(0, len(rows), size)]
 
 
 def prompt_for(batch, before, after, known_roles, style):
-    payload = {"known_roles": known_roles,
-               "context_before": [{k: r[k] for k in ("n", "ko", "en")} for r in before],
-               "rows": batch,
-               "context_after": [{k: r[k] for k in ("n", "ko", "en")} for r in after]}
+    payload = {
+        "known_roles": known_roles,
+        "context_before": [{k: r[k] for k in ("n", "ko", "en")} for r in before],
+        "rows": batch,
+        "context_after": [{k: r[k] for k in ("n", "ko", "en")} for r in after],
+    }
     current = show.current()
     other = current.text("other_languages")
     text = lang.adapt(INSTRUCTIONS)
-    for key, value in {"{program}": current.text("program", "un programa coreano"), "{codes}": ", ".join(current.cast),
-                       "{guide}": current.guide_code, "{relations}": current.text("relations", "deduce las relaciones del contexto."),
-                       "{non_cast}": current.text("non_cast", "infiere su papel por lo que dice y por cómo le responden."),
-                       "{other_languages}": f", {other}" if other else "", "{style}": style,
-                       "{extra_codes}": _extra_note()}.items():
+    for key, value in {
+        "{program}": current.text("program", "un programa coreano"),
+        "{codes}": ", ".join(current.cast),
+        "{guide}": current.guide_code,
+        "{relations}": current.text("relations", "deduce las relaciones del contexto."),
+        "{non_cast}": current.text(
+            "non_cast", "infiere su papel por lo que dice y por cómo le responden."
+        ),
+        "{other_languages}": f", {other}" if other else "",
+        "{style}": style,
+        "{extra_codes}": _extra_note(),
+    }.items():
         text = text.replace(key, value)
-    return (text + "\n## Datos\n"
-            + json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
+    return (
+        text
+        + "\n## Datos\n"
+        + json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+    )
 
 
 def _extra():
-    return [c for c in show.current().checks().get("extra_codes", []) if c != "NARRADOR"]
+    return [
+        c for c in show.current().checks().get("extra_codes", []) if c != "NARRADOR"
+    ]
 
 
 def _extra_note():
     extra = _extra()
-    return (f"Otros códigos válidos: {', '.join(extra)} (TODOS = varias personas a la vez, p. ej. un grito de grupo)."
-            if extra else "")
+    return (
+        f"Otros códigos válidos: {', '.join(extra)} (TODOS = varias personas a la vez, p. ej. un grito de grupo)."
+        if extra
+        else ""
+    )
 
 
 def validate(batch, answer):
@@ -177,7 +258,9 @@ def validate(batch, answer):
     got = [r["n"] for r in answer.get("rows", [])]
     if sorted(got) != sorted(wanted) or len(got) != len(set(got)):
         missing, extra = sorted(set(wanted) - set(got)), sorted(set(got) - set(wanted))
-        problems.append(f"번호 불일치 · 빠짐 {missing} · 남음 {extra} · 중복 {len(got) - len(set(got))}")
+        problems.append(
+            f"번호 불일치 · 빠짐 {missing} · 남음 {extra} · 중복 {len(got) - len(set(got))}"
+        )
     by_n = {r["n"]: r for r in batch}
     for item in answer.get("rows", []):
         if item["n"] not in by_n:
@@ -186,7 +269,9 @@ def validate(batch, answer):
         song = "song" in by_n[item["n"]]["flags"]
         if "caption" in by_n[item["n"]]["flags"]:
             if speaker or not rules.caption_only(text):
-                problems.append(f"{item['n']}행 화면 자막 줄: 화자는 빈칸, 텍스트는 괄호 자막 번역이어야 해요 ({speaker!r}, {text[:30]!r})")
+                problems.append(
+                    f"{item['n']}행 화면 자막 줄: 화자는 빈칸, 텍스트는 괄호 자막 번역이어야 해요 ({speaker!r}, {text[:30]!r})"
+                )
             out[item["n"]] = {**item, "speaker": speaker, "es": text}
             continue
         draft = by_n[item["n"]].get("es_draft", "").strip()
@@ -195,7 +280,14 @@ def validate(batch, answer):
             # after the batch (asking again would only cost a whole batch for the same blank)
             out[item["n"]] = {**item, "speaker": speaker, "es": text}
             continue
-        if not (speaker in show.cast() or speaker in _extra() or speaker == show.current().guide_code or speaker == "NARRADOR" or ROLE.fullmatch(speaker) or (speaker == "" and (song or text == song_text()))):
+        if not (
+            speaker in show.cast()
+            or speaker in _extra()
+            or speaker == show.current().guide_code
+            or speaker == "NARRADOR"
+            or ROLE.fullmatch(speaker)
+            or (speaker == "" and (song or text == song_text()))
+        ):
             problems.append(f"{item['n']}행 화자 값 오류: {speaker!r}")
         if not text:
             problems.append(f"{item['n']}행 텍스트 빈칸")
@@ -204,7 +296,9 @@ def validate(batch, answer):
 
 
 def _key(prompt):
-    return hashlib.sha256(f"{PROMPT_VERSION}|{MODEL}|{prompt}".encode()).hexdigest()[:20]
+    return hashlib.sha256(f"{PROMPT_VERSION}|{MODEL}|{prompt}".encode()).hexdigest()[
+        :20
+    ]
 
 
 def run_batch(index, batch, before, after, known_roles, style, folder, log):
@@ -224,7 +318,17 @@ def run_batch(index, batch, before, after, known_roles, style, folder, log):
     return answer, meta, False
 
 
-def translate(job, attached, speakers, en_srt=None, log=print, limit=None, es_srt=None, episode_notes="", english=None):
+def translate(
+    job,
+    attached,
+    speakers,
+    en_srt=None,
+    log=print,
+    limit=None,
+    es_srt=None,
+    episode_notes="",
+    english=None,
+):
     style = show.current().style() + (f"\n\n{episode_notes}" if episode_notes else "")
     rows = build_rows(attached, speakers, en_srt, es_srt, english)
     groups = batches(rows)[:limit] if limit else batches(rows)
@@ -237,19 +341,45 @@ def translate(job, attached, speakers, en_srt=None, log=print, limit=None, es_sr
         with ThreadPoolExecutor(PARALLEL) as pool:
             for i in range(wave, min(wave + PARALLEL, len(groups))):
                 first = rows.index(groups[i][0])
-                before = rows[max(0, first - CONTEXT_BEFORE):first]
-                after = rows[first + len(groups[i]):first + len(groups[i]) + CONTEXT_AFTER]
-                jobs.append((i, pool.submit(run_batch, i, groups[i], before, after, list(known_roles), style, folder, log)))
+                before = rows[max(0, first - CONTEXT_BEFORE) : first]
+                after = rows[
+                    first + len(groups[i]) : first + len(groups[i]) + CONTEXT_AFTER
+                ]
+                jobs.append(
+                    (
+                        i,
+                        pool.submit(
+                            run_batch,
+                            i,
+                            groups[i],
+                            before,
+                            after,
+                            list(known_roles),
+                            style,
+                            folder,
+                            log,
+                        ),
+                    )
+                )
             for i, future in jobs:
                 answer, meta, cached = future.result()
                 got, problems = validate(groups[i], answer)
                 results.update(got)
-                metas.append({"batch": i, "cached": cached, **meta, "problems": problems})
+                metas.append(
+                    {"batch": i, "cached": cached, **meta, "problems": problems}
+                )
                 for role in answer.get("roles", []):
                     if role["code"] not in {r["code"] for r in known_roles}:
                         known_roles.append(role)
-                log(f"  묶음 {i + 1}/{len(groups)} " + ("캐시" if cached else f"{(meta.get('duration_ms') or 0) / 1000:.0f}초")
-                    + (f" · 문제 {problems[:2]}" if problems else ""))
+                log(
+                    f"  묶음 {i + 1}/{len(groups)} "
+                    + (
+                        "캐시"
+                        if cached
+                        else f"{(meta.get('duration_ms') or 0) / 1000:.0f}초"
+                    )
+                    + (f" · 문제 {problems[:2]}" if problems else "")
+                )
     voice = {s["n"]: s for s in speakers}
     final = []
     previous = ""
@@ -268,32 +398,64 @@ def translate(job, attached, speakers, en_srt=None, log=print, limit=None, es_sr
         if got is None:
             flags.append("translation_missing")
         elif got["speaker"] in show.cast() and got["speaker"] != v["voice_guess"]:
-            flags.append("speaker_changed_auto" if v["level"] == "auto" else "speaker_by_content")
+            flags.append(
+                "speaker_changed_auto" if v["level"] == "auto" else "speaker_by_content"
+            )
         elif got and got["speaker"] not in show.cast() and got["speaker"] != "":
             flags.append("non_cast")
         if got and got.get("context_fix", "").strip():
             flags.append("context_fixed")
-        final.append({"n": row["n"], "speaker": got["speaker"] if got else "", "es": got["es"] if got else "",
-                      "speaker_reason": (got or {}).get("speaker_reason", ""),
-                      "context_fix": (got or {}).get("context_fix", ""), "voice_guess": v["voice_guess"],
-                      "voice_level": v["level"], "ko": row["ko"], "en": row["en"],
-                      "flags": sorted(set(flags) | set(row["flags"]))})
-    summary = {"rows": len(final), "batches": len(groups), "model": MODEL,
-               "called": sum(not m["cached"] for m in metas),
-               "seconds": round(sum((m.get("duration_ms") or 0) for m in metas if not m["cached"]) / 1000, 1),
-               "problems": [p for m in metas for p in m["problems"]],
-               "speakers": {s: sum(f["speaker"] == s for f in final) for s in sorted({f["speaker"] for f in final})},
-               "roles": known_roles,
-               "changed_auto": sum("speaker_changed_auto" in f["flags"] for f in final),
-               "context_fixed": sum("context_fixed" in f["flags"] for f in final)}
+        final.append(
+            {
+                "n": row["n"],
+                "speaker": got["speaker"] if got else "",
+                "es": got["es"] if got else "",
+                "speaker_reason": (got or {}).get("speaker_reason", ""),
+                "context_fix": (got or {}).get("context_fix", ""),
+                "voice_guess": v["voice_guess"],
+                "voice_level": v["level"],
+                "ko": row["ko"],
+                "en": row["en"],
+                "flags": sorted(set(flags) | set(row["flags"])),
+            }
+        )
+    summary = {
+        "rows": len(final),
+        "batches": len(groups),
+        "model": MODEL,
+        "called": sum(not m["cached"] for m in metas),
+        "seconds": round(
+            sum((m.get("duration_ms") or 0) for m in metas if not m["cached"]) / 1000, 1
+        ),
+        "problems": [p for m in metas for p in m["problems"]],
+        "speakers": {
+            s: sum(f["speaker"] == s for f in final)
+            for s in sorted({f["speaker"] for f in final})
+        },
+        "roles": known_roles,
+        "changed_auto": sum("speaker_changed_auto" in f["flags"] for f in final),
+        "context_fixed": sum("context_fixed" in f["flags"] for f in final),
+    }
     dump(Path(job) / "translated.json", {"summary": summary, "rows": final})
     return final, summary
 
 
-FIX_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["rows"],
-              "properties": {"rows": {"type": "array", "items": {
-                  "type": "object", "additionalProperties": False, "required": ["n", "es"],
-                  "properties": {"n": {"type": "integer"}, "es": {"type": "string"}}}}}}
+FIX_SCHEMA = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["rows"],
+    "properties": {
+        "rows": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["n", "es"],
+                "properties": {"n": {"type": "integer"}, "es": {"type": "string"}},
+            },
+        }
+    },
+}
 
 
 def fix(job, final, issues, log=print):
@@ -302,15 +464,34 @@ def fix(job, final, issues, log=print):
     by_n = {r["n"]: r for r in final}
     problems = {}
     for issue in issues:
-        if issue["level"] == "error" and issue["n"] in by_n and issue["code"] != "bad_speaker":
+        if (
+            issue["level"] == "error"
+            and issue["n"] in by_n
+            and issue["code"] != "bad_speaker"
+        ):
             problems.setdefault(issue["n"], []).append(issue["message"])
     if not problems:
         return final, 0
-    payload = [{"n": n, "ko": by_n[n]["ko"], "en": by_n[n]["en"], "es_actual": by_n[n]["es"], "problemas": msgs}
-               for n, msgs in sorted(problems.items())]
-    prompt = (lang.adapt("Corrige SOLO estas líneas de doblaje al español de México para que cumplan las reglas. "
-                         "Conserva el sentido y la longitud. Devuelve n y es corregido para cada una.\n\n")
-              + "## Reglas\n" + style + "\n## Líneas\n" + json.dumps(payload, ensure_ascii=False, indent=0))
+    payload = [
+        {
+            "n": n,
+            "ko": by_n[n]["ko"],
+            "en": by_n[n]["en"],
+            "es_actual": by_n[n]["es"],
+            "problemas": msgs,
+        }
+        for n, msgs in sorted(problems.items())
+    ]
+    prompt = (
+        lang.adapt(
+            "Corrige SOLO estas líneas de doblaje al español de México para que cumplan las reglas. "
+            "Conserva el sentido y la longitud. Devuelve n y es corregido para cada una.\n\n"
+        )
+        + "## Reglas\n"
+        + style
+        + "\n## Líneas\n"
+        + json.dumps(payload, ensure_ascii=False, indent=0)
+    )
     cache = Path(job) / "translate" / "fix.json"
     cached = load(cache)
     if cached and cached.get("key") == _key(prompt):
