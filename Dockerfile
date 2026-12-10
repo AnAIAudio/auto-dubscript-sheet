@@ -1,31 +1,30 @@
-FROM node:22-bookworm-slim AS claude
-RUN npm install --global @anthropic-ai/claude-code@2.1.337 && claude --version
+FROM node:26.15.0-trixie-slim AS claude
+RUN npm install --global @anthropic-ai/claude-code@2.1.337
 
-FROM python:3.11-slim-bookworm AS base
+FROM python:3.11.18-slim-trixie AS base
 COPY --from=ghcr.io/astral-sh/uv:0.13.7 /uv /usr/local/bin/uv
 COPY --from=claude /usr/local/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe /usr/local/bin/claude
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
     ca-certificates git libgomp1 libsndfile1 tesseract-ocr-eng tesseract-ocr-kor tesseract-ocr \
     && rm -rf /var/lib/apt/lists/* && claude --version
 WORKDIR /app
 ENV UV_PROJECT_ENVIRONMENT=/opt/venv UV_PYTHON_DOWNLOADS=never \
     PATH="/opt/venv/bin:${PATH}" PYTHONUTF8=1 PYTHONUNBUFFERED=1 \
-    HOME=/home/app HF_HOME=/data/huggingface OMP_NUM_THREADS=2 OMP_THREAD_LIMIT=1
+    HF_HOME=/data/huggingface OMP_NUM_THREADS=2 OMP_THREAD_LIMIT=1
 COPY pyproject.toml uv.lock ./
-RUN --mount=type=cache,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv sync --locked --no-dev
-ADD --chmod=0444 --checksum=sha256:dd3b4043a87d4ec13df8082c0fcfee3fb5084151808e47e060987a95eabdd142 https://zenodo.org/records/3987831/files/Cnn14_DecisionLevelMax_mAP%3D0.385.pth?download=1 /home/app/panns_data/Cnn14_DecisionLevelMax_mAP=0.385.pth
-ADD --chmod=0444 --checksum=sha256:cdd1049833c4b86127c2773ac0d14a2754b6a6d0d1798002ed5c66e699708429 https://storage.googleapis.com/us_audioset/youtube_corpus/v1/csv/class_labels_indices.csv /home/app/panns_data/class_labels_indices.csv
-RUN groupadd --gid 10001 app && useradd --uid 10001 --gid app --create-home app \
-    && mkdir -p /data && chown app:app /data /home/app \
-    && chmod 0700 /home/app && chmod 0755 /home/app/panns_data \
+RUN --mount=type=cache,target=/root/.cache/uv uv sync --locked --no-dev
+RUN useradd --uid 10001 --user-group --create-home app \
+    && install -d -o app -g app /data && install -d /home/app/panns_data \
     && ln -s /data/jobs /app/jobs && ln -s /data/shows /app/shows \
     && ln -s /data/models /app/models && ln -s /data/usage /home/app/.jwtool \
     && touch /etc/auto-dubscript-sheet-image
+ADD --chmod=0444 --checksum=sha256:dd3b4043a87d4ec13df8082c0fcfee3fb5084151808e47e060987a95eabdd142 https://zenodo.org/records/3987831/files/Cnn14_DecisionLevelMax_mAP%3D0.385.pth?download=1 /home/app/panns_data/Cnn14_DecisionLevelMax_mAP=0.385.pth
+ADD --chmod=0444 --checksum=sha256:cdd1049833c4b86127c2773ac0d14a2754b6a6d0d1798002ed5c66e699708429 https://storage.googleapis.com/us_audioset/youtube_corpus/v1/csv/class_labels_indices.csv /home/app/panns_data/class_labels_indices.csv
 COPY ct ./ct
 COPY rules ./rules
 
 FROM base AS test
-RUN --mount=type=cache,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv sync --locked
+RUN --mount=type=cache,target=/root/.cache/uv uv sync --locked
 COPY tests ./tests
 USER app
 CMD ["python", "-m", "pytest", "-q", "-p", "no:cacheprovider"]
