@@ -1,15 +1,11 @@
-"""Timecode correction: put every line where the person actually starts and stops speaking.
+"""각 대사의 시작·종료 시간을 실제 발화에 맞춘다.
 
-Decision 2026-11-26: the delivery sheet keeps the template's 번호 and row count, but its times must
-match the real speech. Two layers:
-1. Section shift: every 5 minutes, find how far the template sits from the speech (±8 s search).
-   Recovered a simulated +1.2 s / +2.5 s shift on a test episode to within 0.03 s.
-   Each line then picks the neighbouring section shift that fits its own speech best, so a jump
-   in the middle of a section (ad break, re-edit) lands on the right line.
-2. Line snap (off by default): move start/end to the first/last Whisper word within ±0.4 s.
-   Off because Whisper word times wobble by 0.1–0.3 s and are sometimes wrong (test episode line 1 moved
-   from the true 17.38 s to 17.66 s), while a human-made template is precise line by line; what goes
-   wrong in practice is the whole file or a stretch of it being shifted, which layer 1 fixes.
+2026-11-26 결정에 따라 템플릿의 번호와 행 수를 유지하고 시간만 두 단계로 보정한다.
+1. 구간 보정: 5분마다 ±8초 안에서 템플릿과 발화의 차이를 구한다. 시험 회차에서 인위적으로 준 +1.2초·+2.5초 차이를 0.03초 이내로
+복원했다. 광고나 재편집 때문에 구간 중간에 시간이 바뀌면 각 행에 가장 잘 맞는 이웃 구간 보정값을 택한다.
+2. 행 경계 보정(기본 꺼짐): ±0.4초 안의 첫·끝 Whisper 단어에 행 경계를 맞춘다. Whisper 단어 시각은 0.1~0.3초 흔들리고 틀릴
+때도 있다(시험 회차 첫 행의 실제 17.38초가 17.66초로 이동). 사람이 만든 템플릿의 행 경계는 정밀하므로 보통은 1단계에서 파일 전체나 일부
+구간의 밀림만 고친다.
 """
 
 import numpy as np
@@ -23,9 +19,9 @@ RES_MS = 10
 SNAP_MS = 400
 MIN_LINE_MS = 200
 BOUNDARY_MS = (
-    90_000  # only lines this close to a section edge may take the neighbour's shift
+    90_000  # 구간 경계에서 이 거리 이내인 행만 이웃 구간의 보정값을 사용할 수 있다.
 )
-APPLY_SHIFT_MS = 100  # shifts smaller than this are noise: keep template times
+APPLY_SHIFT_MS = 100  # 이보다 작은 차이는 잡음으로 보고 템플릿 시간을 유지한다.
 
 
 def _mask(intervals, start, length):
@@ -38,8 +34,9 @@ def _mask(intervals, start, length):
 
 
 def section_offset(rows, words, start, end, around=None, radius=1500):
-    """speech ≈ template + offset, searched in ±SEARCH_MS (or ±radius around the given values).
-    None when the section has too little speech."""
+    """발화 시각 ≈ 템플릿 시각 + 보정값이 되도록 ±SEARCH_MS 또는 주어진 값 주변의 ±radius에서 탐색한다.
+    구간의 발화가 부족하면 None을 반환한다.
+    """
     inside = [
         (r["start_ms"], r["end_ms"]) for r in rows if start <= r["start_ms"] < end
     ]
@@ -79,7 +76,7 @@ def _overlap(row, shift, words_by_start, starts):
 
 
 def correct(rows, asr, snap=False):
-    """rows: template rows. Returns (rows with corrected start/end, report)."""
+    """템플릿 행에서 (시작·종료 시간을 보정한 행, 보고서)를 반환한다."""
     words = all_words(asr)
     starts = np.array([w["start_ms"] for w in words])
     duration = max([r["end_ms"] for r in rows] + [w["end_ms"] for w in words])
@@ -91,8 +88,8 @@ def correct(rows, asr, snap=False):
                 "offset_ms": section_offset(rows, words, start, start + SECTION_MS),
             }
         )
-    # A section far from both neighbours is a chance match (test: +7.5 s between two -1.2 s sections);
-    # a real jump is shared by the following sections, so it survives this check.
+    # 양쪽 이웃과 모두 크게 다른 보정값은 우연한 일치로 본다(시험 예: -1.2초인 두 구간 사이의 +7.5초).
+    # 실제 시간 이동은 다음 구간에도 이어지므로 이 검사에서 유지된다.
     coarse = [s["offset_ms"] for s in sections]
     for i, s in enumerate(sections):
         if s["offset_ms"] is None:
@@ -133,7 +130,7 @@ def correct(rows, asr, snap=False):
                 fit = _overlap(row, sections[j]["offset_ms"], words, starts)
                 if (
                     fit > 1.5 * best_fit + 100
-                ):  # a jump inside the section: only a clearly better fit wins
+                ):  # 구간 안에서 시간이 바뀌면 일치도가 뚜렷하게 더 높은 보정값만 쓴다.
                     best, best_fit = sections[j]["offset_ms"], fit
         shift = best if abs(best) >= APPLY_SHIFT_MS else 0
         a, b = row["start_ms"] + shift, row["end_ms"] + shift
@@ -158,7 +155,7 @@ def correct(rows, asr, snap=False):
         a = max(a, 0)
         if (
             corrected and a < corrected[-1]["end_ms"]
-        ):  # trim the previous line, never push this one
+        ):  # 현재 행을 밀지 않고 앞 행의 끝을 자른다.
             prev = corrected[-1]
             prev["end_ms"] = max(prev["start_ms"] + MIN_LINE_MS, a)
             prev["end"] = format_ms(prev["end_ms"])
@@ -189,7 +186,7 @@ def correct(rows, asr, snap=False):
         c
     ) in (
         corrected
-    ):  # lines around a change of shift are the ones the test still got wrong
+    ):  # 시험에서 오류가 남은 곳은 보정값이 바뀌는 경계 부근의 행이었다.
         k = min(len(sections) - 1, c["template_start_ms"] // SECTION_MS)
         near = [
             sections[j]["offset_ms"] for j in (k - 1, k + 1) if 0 <= j < len(sections)

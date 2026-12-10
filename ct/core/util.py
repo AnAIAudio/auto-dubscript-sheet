@@ -1,4 +1,4 @@
-"""Small shared helpers: atomic JSON, hashing, ffmpeg."""
+"""JSON 원자적 저장, 해시 계산, FFmpeg 실행에 쓰는 공통 함수."""
 
 import hashlib
 import json
@@ -50,7 +50,7 @@ def ffmpeg(*args):
 
 
 def media_duration_ms(path):
-    """Container duration from `ffmpeg -i` (no ffprobe needed)."""
+    """ffprobe 없이 `ffmpeg -i` 출력에서 미디어의 재생 시간을 구한다."""
     result = subprocess.run(
         [ffmpeg_exe(), "-hide_banner", "-i", str(path)],
         capture_output=True,

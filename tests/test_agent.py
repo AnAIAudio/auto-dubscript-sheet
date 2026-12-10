@@ -107,7 +107,7 @@ def test_draft_researches_the_web_then_drafts_and_caches(new_show):
     def ask(prompt, schema, model, tools=(), **kw):
         worker = _worker(prompt)
         calls.append(worker or ("check" if "사실 확인 담당" in prompt else "draft"))
-        if worker:  # step 2: three researchers
+        if worker:  # 2단계: 주제별 조사 작업 세 개
             assert "강태무는 사장" in prompt and set(tools) == {"WebSearch", "WebFetch"}
             if worker == "people":
                 return {
@@ -161,7 +161,7 @@ def test_draft_researches_the_web_then_drafts_and_caches(new_show):
                 ],
                 "searched": [],
             }, {}
-        if "사실 확인 담당" in prompt:  # step 2-2: only people/names, not official
+        if "사실 확인 담당" in prompt:  # 2-2단계: 공식 출처를 제외하고 인물·이름 정보만 검증한다.
             assert (
                 "W1." in prompt
                 and "W3." in prompt
@@ -202,14 +202,14 @@ def test_draft_researches_the_web_then_drafts_and_caches(new_show):
         "format",
         "names",
         "people",
-    ]  # each once, then cache
+    ]  # 각각 한 번 실행한 뒤에는 캐시를 쓴다.
     web = {w["id"]: w for w in first["web"]}
     assert web["W1"]["check"]["status"] == "확인"
     assert web["W2"]["check"]["status"] == "공식"
     assert (
         web["W3"]["check"]["status"] == "못 찾음"
-    )  # same site twice is not a second source
-    assert web["W4"]["check"]["status"] == "안 함"  # format facts are not checked
+    )  # 같은 사이트를 두 번 인용해도 독립된 두 번째 출처가 아니다.
+    assert web["W4"]["check"]["status"] == "안 함"  # 프로그램 형식에 관한 사실은 교차 검증 대상에서 제외한다.
     assert (
         first["check"]["checked"] == 2 and first["workers"]["people"]["findings"] == 1
     )
@@ -321,7 +321,7 @@ def test_approval_writes_a_working_show(new_show):
         )
         assert not rules.valid_speaker(
             "SUNNY", "Hola"
-        )  # other shows' cast is not valid here
+        )  # 다른 작품의 출연자 코드는 이 작품에서 사용할 수 없다.
         assert current.guide_code == "GUÍA"
     finally:
         show._current.reset(token)
@@ -340,9 +340,9 @@ def test_auto_enrolment_from_name_tags(temp_show):
     )
     found = {
         str(n): {"code": truth[n - 1], "how": "tag"} for n in range(1, 13)
-    }  # three tags each
+    }  # 한 사람당 이름표 세 개
     found["13"] = {"code": "STAFF", "how": "tag"}
-    found["14"] = {"code": truth[13], "how": "color"}  # colours never enrol
+    found["14"] = {"code": truth[13], "how": "color"}  # 자막 색만으로는 음성을 등록하지 않는다.
     result = enroll.from_captions(
         "jobs/x/EP01", attached, vectors, found, log=lambda m: None
     )
@@ -365,7 +365,7 @@ def test_partly_enrolled_and_unenrolled_shows_still_run(
 ):
     rng = np.random.default_rng(2)
     vectors = speaker._norm(rng.normal(size=(20, 192)))
-    labels = np.array([0, 0, 0, 1, 1, 1])  # members 3 and 4 have no voice yet
+    labels = np.array([0, 0, 0, 1, 1, 1])  # 세 번째와 네 번째 출연자는 아직 등록한 음성이 없다.
     _, votes = speaker.classify(vectors, vectors[:6], labels)
     assert (
         votes.shape == (20, 4)
@@ -396,8 +396,8 @@ def test_worker_threads_see_the_process_show(temp_show):
     with ThreadPoolExecutor(1) as pool:
         assert (
             pool.submit(lambda: show._process["slug"]).result() != "test-show"
-        )  # request-only: not seen by threads
-    show.use("test-show", process=True)  # what ct.pipeline.run does
+        )  # 요청 범위로 설정해 작업 스레드에서는 보이지 않는다.
+    show.use("test-show", process=True)  # ct.pipeline.run이 작품을 설정하는 방식
     with ThreadPoolExecutor(1) as pool:
         assert pool.submit(lambda: show.current().slug).result() == "test-show"
 

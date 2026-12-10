@@ -1,13 +1,12 @@
-"""Step 11 · the person's check list (separate file; the delivery workbook keeps the exact format).
+"""11단계. 검토자가 확인할 목록을 별도 파일로 만든다. 납품 시트는 지정된 서식을 유지한다.
 
-Priority 1  must look, at most 20 lines (P1_MAX), the riskiest first (RISK): rule errors left, caption vs. voice,
-            speaker changed against an "auto" voice match, translation fixes (Claude critic / Codex), time jumps,
-            the first line of each role, "usted"/"vaya". Over 20 → priority 2.
-Priority 2  speaker by voice is weak (level low), no Korean transcript, or a misheard word fixed by context.
-Priority 3  speaker by voice is medium, or the line looks long for its time.
-"Auto" rows with no other flag are not listed (test episode ground truth: 11/11 correct).
-Captions: a line whose burned-in caption names/colours the same speaker needs no voice check; a speaker set
-from a name tag is listed at 3 (26/26 right on a test episode), from a colour at 2; caption vs. sure voice → 1.
+우선순위 1: 반드시 확인할 행을 위험도(RISK)순으로 최대 20개(P1_MAX) 선정한다. 남은 규칙 오류, 자막·음성 불일치, 자동 음성 판정과 다른
+화자로 변경한 행, Claude·Codex가 번역을 고친 행, 시간 급변, 역할별 첫 대사, ‘usted’·‘vaya’가 대상이다. 초과분은 우선순위 2로
+보낸다.
+우선순위 2: 음성 판정 신뢰도가 낮거나 한국어 전사가 없거나 문맥으로 오인식 단어를 고친 행이다.
+우선순위 3: 음성 판정 신뢰도가 중간이거나 주어진 시간에 비해 대사가 긴 행이다.
+다른 표시가 없는 자동 판정 행은 제외한다(시험 회차 정답 11/11). 자막 이름표·색이 같은 화자를 지목하면 음성을 다시 확인할 필요가 없다. 이름표로
+정한 화자는 우선순위 3(시험 회차 정답 26/26), 색으로 정한 화자는 2, 확실한 음성 판정과 충돌하면 1로 표시한다.
 """
 
 from pathlib import Path
@@ -21,7 +20,7 @@ from ct.translation import emotion, rules
 
 
 def EXTRA():
-    """Codes like TODOS (several people at once) are speakers of their own, not unnamed roles."""
+    """여럿이 동시에 말하는 TODOS 같은 코드는 이름 없는 역할과 구분해 독립된 화자로 취급한다."""
     return set(show.current().checks().get("extra_codes", [])) - {"NARRADOR"}
 
 
@@ -61,9 +60,9 @@ REASON = {
 }
 FILL = {1: "FDE2E1", 2: "FFF2CC", 3: "EEF3FB"}
 P1_MAX = 20
-# how likely a priority-1 reason means a real mistake (test-episode reviews: name tags and caption colours are right,
-# rule errors must be fixed; Codex meaning fixes on a test episode were ~13/15 right, its foreign-word ones often unneeded
-# (bungee, goggles, a title hint) and common words are already fixed by the rules; first lines of a role mostly right)
+# 우선순위 1 사유별 실제 오류 가능성. 시험 회차에서는 이름표와 자막 색이 정확했고,
+# 규칙 위반은 수정이 필요했다. Codex의 의미 수정은 약 15건 중 13건이 맞았지만 외국어 지적에는 불필요한 항목이 많았다.
+# 예를 들어 bungee, goggles, 제목 단서가 있었다. 흔한 단어는 규칙으로 이미 고치며 역할의 첫 대사도 대부분 맞았다.
 RISK = {
     "error": 100,
     "caption_disagrees": 60,
@@ -130,12 +129,12 @@ def build(final, template_rows, issues, gemini=None, codex=None, done=()):
         if "context_fixed" in flags:
             mark(
                 "context_fixed", 2, row.get("context_fix", "")
-            )  # mostly one misheard word; listen when time allows
+            )  # 대부분 단어 하나의 오인식이므로 시간이 있을 때 들어 본다.
         confirmed = flags & {
             "caption_ok",
             "caption_set_tag",
             "caption_set_color",
-        }  # the editor's caption settles it
+        }  # 편집자가 붙인 자막으로 화자를 확정한다.
         if "speaker_changed_auto" in flags and not confirmed:
             mark(
                 "script_changed" if "script" in flags else "speaker_changed_auto",
@@ -154,7 +153,7 @@ def build(final, template_rows, issues, gemini=None, codex=None, done=()):
             seen_roles["NARRADOR"] = seen_roles.get("NARRADOR", 0) + 1
             if (
                 seen_roles["NARRADOR"] <= ROLE_CHECK_LINES
-            ):  # a few lines to confirm it really is narration
+            ):  # 내레이션이 맞는지 몇 개 행만 확인한다.
                 mark("narration", 2)
         elif (
             row["speaker"] not in show.known()
@@ -162,10 +161,10 @@ def build(final, template_rows, issues, gemini=None, codex=None, done=()):
             and row["speaker"]
         ):
             seen_roles[row["speaker"]] = seen_roles.get(row["speaker"], 0) + 1
-            # the first lines of each role confirm the role; the rest only need a listen
+            # 첫 대사로 역할을 확인하고 나머지는 음성만 들어 본다.
             if (
                 seen_roles[row["speaker"]] <= ROLE_CHECK_LINES
-            ):  # first line confirms the role, the next ones a listen
+            ):  # 첫 대사로 역할을 확인한 뒤 다음 대사들은 들어 본다.
                 mark(
                     "non_cast",
                     1 if seen_roles[row["speaker"]] == 1 else 2,
@@ -213,7 +212,7 @@ def build(final, template_rows, issues, gemini=None, codex=None, done=()):
             for c in (cx or {}).get("items", [])
             if c.get("es", "").strip() != row["es"].strip()
             and not (c["kind"] == "외국어" and "auto_fixed" in row["flags"])
-        ]  # already put into Spanish
+        ]  # 이미 스페인어로 옮긴 대사
         for c in open_codex:
             proposal = f"화자 → {c['speaker']}" if "speaker" in c else f"→ {c['es']}"
             extra = f" ({'; '.join(c['notes'])})" if c.get("notes") else ""
@@ -249,7 +248,7 @@ def build(final, template_rows, issues, gemini=None, codex=None, done=()):
                     + (5 if any(c["confidence"] == "높음" for c in open_codex) else 0),
                 }
             )
-    # priority 1 is for the few lines most likely to be wrong; the rest wait in priority 2 (person's request, 2026-11-29)
+    # 우선순위 1에는 오류 가능성이 가장 큰 소수만 남기고 나머지는 2로 보낸다(2026-11-29 검토자 요청).
     first = sorted(
         (i for i in items if i["priority"] == 1 and i["n"] not in done),
         key=lambda i: (-i["risk"], i["n"]),

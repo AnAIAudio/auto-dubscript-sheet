@@ -9,7 +9,7 @@ def line(text, y=0.1, conf=0.9):
 
 
 def test_name_tags_are_read_even_when_ocr_mangles_them():
-    assert captions.identify("토토킹") == "TOTO"  # one jamo wrong
+    assert captions.identify("토토킹") == "TOTO"  # 자모 하나를 잘못 읽은 경우
     assert captions.identify("김민준") == "MJ"
     assert captions.identify("직원") == "STAFF"
     assert captions.identify("배고프다") is None
@@ -25,7 +25,7 @@ def test_tag_left_from_another_line_does_not_count():
     found = captions.parse(
         [line("이서연 / 우와 대박이다")], "그럼 내일 몇 시에 출발해?"
     )
-    assert found and found["match"] < captions.MIN_MATCH  # read() drops it
+    assert found and found["match"] < captions.MIN_MATCH  # read()가 이 항목을 제외한다.
 
 
 def test_colour_map_is_learned_from_tags_and_needs_distinct_colours():
@@ -54,7 +54,7 @@ def test_colour_map_is_learned_from_tags_and_needs_distinct_colours():
     )
     assert (
         "MJ" not in shared or "SUNNY" not in shared
-    )  # two people with one colour are not trusted
+    )  # 둘이 같은 색을 쓰면 화자 판정에 사용하지 않는다.
 
 
 def row(n, speaker, guess, level, flags=()):
@@ -115,8 +115,8 @@ def test_a_tag_that_fits_two_people_is_not_trusted(monkeypatch):
         },
     )()
     monkeypatch.setattr(show, "current", lambda: fake)
-    assert captions.identify("별이") == "S.Y"  # exact wins over a close match
+    assert captions.identify("별이") == "S.Y"  # 근사 일치보다 정확히 일치하는 이름을 우선한다.
     assert captions.identify("한별이") == "SUNNY"
     assert (
         captions.identify("핸별이") is None
-    )  # misread 한별이, but closer to 별이: too close to call
+    )  # ‘한별이’를 잘못 읽었지만 ‘별이’에도 가까워 둘 중 하나로 확정하기 어렵다.

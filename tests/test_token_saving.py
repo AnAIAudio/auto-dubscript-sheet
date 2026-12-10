@@ -1,4 +1,4 @@
-"""Token saving (2026-12-01): reasons only when needed, compact input, capped research turns."""
+"""토큰 절약 검증(2026-12-01). 필요한 사유만 출력하고 입력을 압축하며 웹 조사 왕복 횟수를 제한한다."""
 
 import json
 

@@ -1,17 +1,13 @@
-"""Final review by a second AI (Codex): the tool hands over a package, Codex returns only a list of proposed fixes.
+"""두 번째 AI인 Codex에 검수 자료를 전달하고 수정 제안 목록을 받는다. 납품 시트의 번호·시간·서식은 그대로 보존한다.
 
-Codex never edits the delivery sheet (numbers, times and the template format must stay exactly as they are).
-1. export     ../codex_review/<show>_EPxx/ (outside this tool's folder, which Codex does not touch):
-              검수용_EPxx.xlsx (every line: number, time, speaker, Spanish, Korean, English, what the speaker rests on,
-              whether the speaker is locked), 작품정보.md (cast, codes, relations, style rules),
-              CODEX_검수지침.md (what to look for, what never to touch, the answer format), 검수결과.xlsx (empty form).
-2. import     the filled 검수결과.xlsx (or .csv) → checked row by row: the line exists, the kind is translation or
-              foreign words (test episode 2026-11-29: Codex found 0 speakers, its name/tone proposals were mostly wrong, while it
-              caught 13 meaning errors Claude missed and 44 untranslated words → only those two kinds are asked for).
-              Accepted proposals are stored in jobs/<show>/EPxx/codex.json; nothing in the sheet changes.
-3. review     every accepted proposal is a priority-1 line on the review screen with the proposal next to it;
-              key C takes it, any other key keeps the person's own decision. Applying rebuilds the sheet with
-              the usual rule and format checks. Lines the translation critic also fixed are marked (two AIs agree).
+1. 내보내기: 도구 폴더 밖의 ../codex_review/<show>_EPxx/에 검수용_EPxx.xlsx(행 번호, 시간, 화자,
+스페인어·한국어·영어, 화자 판정 근거와 잠금 여부), 작품정보.md(출연자, 코드, 관계, 말투), CODEX_검수지침.md(검수 대상, 변경 금지
+항목, 답안 형식), 빈 검수결과.xlsx를 만든다.
+2. 가져오기: 작성된 검수결과.xlsx 또는 CSV에서 행이 존재하고 제안 유형이 번역 오류나 미번역 외국어인지 확인한다. 2026-11-29 시험
+회차에서 Codex는 화자 오류를 찾지 못했고 이름·말투 제안은 대부분 틀렸지만 Claude가 놓친 의미 오류 13건과 미번역 단어 44개를 찾았다. 이
+두 유형만 요청하고 유효한 제안은 시트를 건드리지 않고 jobs/<show>/EPxx/codex.json에 저장한다.
+3. 검수: 유효한 제안은 우선순위 1로 원문 옆에 표시한다. C 키로 제안을 채택하고 다른 키로 검토자의 판단을 유지한다. 적용 시 기존 규칙·서식
+검사로 시트를 재생성하며, 번역 검수 AI도 고친 행에는 두 AI가 일치했다고 표시한다.
 """
 
 import csv
@@ -32,7 +28,7 @@ OUT_ROOT = Path("/data/codex_review")
 KINDS = [
     "번역",
     "외국어",
-]  # measured on a test episode: speakers 0 found, names/tone mostly wrong → text only
+]  # 시험 회차에서 화자 오류를 찾은 건수는 0건이고 이름·말투 제안도 대부분 틀려 대사만 검수한다.
 RESULT_HEADER = ["번호", "종류", "지금", "제안", "이유", "확신"]
 CONFIDENCE = ["높음", "보통"]
 LOCKED_FLAGS = {"caption_ok", "caption_set_tag", "caption_set_color"}
@@ -154,7 +150,7 @@ def _show_info(current):
 
 
 def export(job, episode):
-    """Write the review package; returns its folder."""
+    """검수 자료를 작성하고 저장한 폴더를 반환한다."""
     job = Path(job)
     st = review_apply.state(job)
     if not st:
@@ -220,7 +216,7 @@ def export(job, episode):
     result_path = folder / "검수결과.xlsx"
     if (
         not result_path.is_file()
-    ):  # never overwrite answers Codex may already have written
+    ):  # Codex가 이미 작성한 답안을 덮어쓰지 않는다.
         form = Workbook()
         ws = form.active
         ws.title = "검수결과"
@@ -287,7 +283,7 @@ def read_results(path):
 
 
 def import_results(job, path):
-    """Check Codex's proposals and store the usable ones (codex.json). The sheet itself does not change."""
+    """Codex 제안을 검사하고 사용할 수 있는 항목만 codex.json에 저장한다. 시트는 이 단계에서 수정하지 않는다."""
     job = Path(job)
     st = review_apply.state(job)
     rows = {r["n"]: r for r in review_apply.current_rows(st)}
@@ -342,7 +338,7 @@ def import_results(job, path):
             )
         accepted.append(entry)
     by_n = {}
-    for entry in accepted:  # one line can get two text proposals: keep both
+    for entry in accepted:  # 같은 행의 대사 수정 제안이 두 개면 둘 다 보관한다.
         slot = by_n.setdefault(entry["n"], {"n": entry["n"], "items": []})
         slot["items"].append(entry)
     result = {
@@ -364,7 +360,7 @@ def import_results(job, path):
 
 
 def suggestions(job):
-    """{n: {"items": [...]}} for the current rows, or {} (none, or the rows changed since the import)."""
+    """현재 행에 대한 {n: {"items": [...]}}를 반환한다. 제안이 없거나 가져온 뒤 행이 바뀌었으면 빈 딕셔너리를 반환한다."""
     job = Path(job)
     data = load(job / "codex.json")
     if not data or data.get("rows_signature") != load(job / "rows_signature.json"):

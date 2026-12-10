@@ -1,8 +1,8 @@
-"""Run the pipeline for one episode. Each step caches its output under jobs/EPxx/, so reruns resume.
+"""한 회차의 파이프라인을 실행한다. 단계별 결과를 jobs/EPxx/에 저장해 재실행 시 이어서 처리한다.
 
 docker compose exec app python -m ct.pipeline.run --show <작품> --ep 2 --video 영상.mp4 --template 템플릿.xlsx --en-srt 영어자막.srt
-docker compose exec app python -m ct.pipeline.run --ep 2 ... --until asr         # stop after a step (inputs | audio | asr | attach | speaker | translate)
-docker compose exec app python -m ct.pipeline.run --ep 2 ... --gemini            # also cross-check uncertain speakers with Gemini (slow)
+docker compose exec app python -m ct.pipeline.run --ep 2 ... --until asr         # 지정 단계까지 실행 (inputs | audio | asr | attach | speaker | translate)
+docker compose exec app python -m ct.pipeline.run --ep 2 ... --gemini            # 불확실한 화자를 Gemini로도 교차 검증 (시간이 더 걸림)
 """
 
 import argparse
@@ -100,7 +100,7 @@ def main(argv=None):
     show.use(args.show, process=True)
     job = show.current().job(args.ep)
     job.mkdir(parents=True, exist_ok=True)
-    # one run per episode at a time: a run left over from a server restart must not race a new one
+    # 회차별로 한 번만 실행한다. 서버 재시작 전에 시작한 작업과 새 작업이 겹치지 않게 한다.
     lock = open(job / ".run.lock", "w")
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -157,13 +157,13 @@ def main(argv=None):
     if args.until == "inputs":
         return 0
 
-    # [1-1] episode briefing (web research) runs beside audio/transcription; translation waits for it
+    # [1-1] 회차 브리핑용 웹 조사를 오디오 추출·전사와 병렬로 진행하고 번역 전에 완료를 기다린다.
     briefing_result = {}
 
     def run_briefing():
         try:
             briefing_result["value"] = briefing.brief(job, args.ep, log=lambda m: None)
-        except Exception as error:  # limit or network: the episode goes on without it
+        except Exception as error:  # 한도 초과나 네트워크 오류가 발생하면 브리핑 없이 계속 진행한다.
             briefing_result["error"] = f"{type(error).__name__}: {str(error)[:200]}"
 
     briefing_thread = None
@@ -211,7 +211,7 @@ def main(argv=None):
             return 2
     elif (
         generated and args.en_srt
-    ):  # English SRT cues carry the client's timing: rows match it 1:1
+    ):  # 영어 SRT의 고객사 타임코드에 행을 일대일로 맞춘다.
         args.template = rows_from_audio.template_from_srt(
             job / "template_generated.xlsx",
             args.en_srt,
@@ -253,8 +253,8 @@ def main(argv=None):
         )
         step("timing")
 
-    # Review corrections are keyed by line number: if the lines changed since they were made,
-    # set them aside instead of applying them to the wrong lines.
+    # 검수 수정 사항은 행 번호로 연결된다. 수정 이후 행 구성이 바뀌었다면
+    # 다른 행에 잘못 적용되지 않도록 기존 수정 사항을 따로 보관한다.
     signature = hashlib.sha256(
         json.dumps([(r["n"], r["start_ms"], r["end_ms"]) for r in lines]).encode()
     ).hexdigest()
@@ -270,7 +270,7 @@ def main(argv=None):
             f"  ! 행이 바뀌어서 이전 검토 기록을 {stale.name}로 옮겨 두었어요 (적용 안 함)"
         )
     dump(job / "rows_signature.json", {"sig": signature})
-    if not generated:  # a real template now: drop review-only files made without one
+    if not generated:  # 실제 템플릿이 들어왔으므로 템플릿 없이 만든 검수 전용 파일을 정리한다.
         for old in (job / "out").glob("*_템플릿없음_검토용.xlsx"):
             old.unlink()
 
@@ -296,7 +296,7 @@ def main(argv=None):
     if args.until == "attach":
         return 0
 
-    # [5] captions run beside the voice and translation steps (local CPU work while Claude translates)
+    # [5] 음성 처리·번역과 병렬로 자막을 읽는다. Claude가 번역하는 동안 로컬 CPU를 사용한다.
     caption_result = {}
 
     def read_captions():
@@ -311,7 +311,7 @@ def main(argv=None):
             )
         except (
             Exception
-        ) as error:  # captions only help; never stop the episode for them
+        ) as error:  # 자막은 보조 단서이므로 판독에 실패해도 회차 처리를 계속한다.
             caption_result["error"] = f"{type(error).__name__}: {error}"
 
     caption_thread = threading.Thread(target=read_captions, daemon=True)
@@ -320,8 +320,8 @@ def main(argv=None):
 
     sound_result, sound_thread = {}, None
     if not args.no_emotion:
-        # load torchaudio here first: the sound thread and the voice step importing it at the same moment
-        # break each other ("partially initialized module 'torchaudio.functional'")
+        # 여기서 torchaudio를 먼저 불러온다. 음향 스레드와 화자 단계가 동시에 불러오면
+        # 초기화 중인 모듈에 접근하는 오류가 난다("partially initialized module 'torchaudio.functional'").
         import torchaudio.functional  # noqa: F401
 
         def read_sound():
@@ -331,7 +331,7 @@ def main(argv=None):
                 )
             except (
                 Exception
-            ) as error:  # cues only help the emotion tags; never stop the episode for them
+            ) as error:  # 음향 단서는 감정 태그의 보조 자료이므로 실패해도 회차 처리를 계속한다.
                 sound_result["error"] = f"{type(error).__name__}: {error}"
 
         sound_thread = threading.Thread(target=read_sound, daemon=True)
@@ -347,7 +347,7 @@ def main(argv=None):
         print("[5-1] 첫 회차: 화면 이름표 자막으로 목소리 자동 등록")
         vectors = speaker.row_vectors(
             job, attached
-        )  # voice data while the captions are read beside it
+        )  # 자막을 읽는 동안 음성 데이터를 처리한다.
         caption_thread.join()
         enroll.from_captions(job, attached, vectors, caption_result.get("rows", {}))
         step("enroll")
@@ -356,7 +356,7 @@ def main(argv=None):
     speakers, summary = speaker.identify(job, attached)
     if (
         script_speakers
-    ):  # the script names the speaker: kept unless the content clearly says otherwise
+    ):  # 대본에 명시된 화자는 대사 내용이 명백히 어긋날 때만 바꾼다.
         for s in speakers:
             if s["n"] in script_speakers:
                 s.update(
@@ -367,7 +367,7 @@ def main(argv=None):
                 )
             elif (
                 s["n"] in script_guesses
-            ):  # script line placed by order only: a strong hint, not settled
+            ):  # 순서로만 연결한 대본 행은 유력한 단서지만 화자를 확정할 수는 없다.
                 s.update(voice_guess=script_guesses[s["n"]], level="mid", votes={})
         summary = {**summary, "no_voices": False}
         print(
@@ -409,7 +409,7 @@ def main(argv=None):
 
     episode_notes = (
         job / "episode_notes.md"
-    )  # checked facts about this episode (who is who), written by a person or Claude
+    )  # 사람 또는 Claude가 확인한 회차 정보(인물 관계 등)
     if episode_notes.is_file():
         notes = (notes + "\n\n" if notes else "") + episode_notes.read_text(
             "utf-8"
@@ -419,7 +419,7 @@ def main(argv=None):
     english = None
     if show.current().profile.get(
         "english_reference"
-    ):  # shows hosted in English: English audio + burned-in subtitles
+    ):  # 영어 진행 작품에서는 영어 음성과 영상에 입혀진 자막을 쓴다.
         print("[6-3] 영어 원문 참고 (영어 받아쓰기 + 화면 영어 자막)")
         english = english_ref.build(
             job,
@@ -558,7 +558,7 @@ def main(argv=None):
         )
         return 5
     target, exported = export.export(job, args.template, lines, final, args.ep)
-    if generated:  # not the client timing: make that impossible to miss
+    if generated:  # 고객사가 제공한 타임코드가 아님을 명확히 표시한다.
         target = target.rename(
             target.with_name(target.stem + "_템플릿없음_검토용.xlsx")
         )

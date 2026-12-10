@@ -91,7 +91,7 @@ def test_package_has_every_line_and_locks_caption_speakers(tmp_path, monkeypatch
         folder / "검수결과.xlsx",
         [[1, "번역", "x", "Aquí está muy limpio.", "반대 뜻", "높음"]],
     )
-    codex_review.export(job, 10)  # making it again keeps Codex's answers
+    codex_review.export(job, 10)  # 검수 자료를 다시 만들어도 Codex가 작성한 답안은 보존한다.
     assert load_workbook(folder / "검수결과.xlsx").active.max_row == 2
 
 
@@ -108,8 +108,8 @@ def test_import_checks_each_proposal_and_lists_them_first(tmp_path):
                 "Aquí está muy limpio.",
                 "원문은 깨끗하다",
                 "높음",
-            ],  # ok
-            [2, "외국어", "¡Hello!", "¡Hola!", "외국어 그대로", "높음"],  # ok
+            ],  # 채택 대상
+            [2, "외국어", "¡Hello!", "¡Hola!", "외국어 그대로", "높음"],  # 채택 대상
             [
                 3,
                 "화자",
@@ -117,9 +117,9 @@ def test_import_checks_each_proposal_and_lists_them_first(tmp_path):
                 "MJ",
                 "형이라 부름",
                 "보통",
-            ],  # speakers are not asked for
-            [3, "이름", "", "Vamos, Seo-yeon.", "", "높음"],  # nor names
-            [9, "번역", "", "Hola", "", "높음"],  # no such line
+            ],  # 화자 변경은 요청하지 않는다.
+            [3, "이름", "", "Vamos, Seo-yeon.", "", "높음"],  # 이름 변경도 요청하지 않는다.
+            [9, "번역", "", "Hola", "", "높음"],  # 존재하지 않는 행
             [
                 1,
                 "번역",
@@ -127,7 +127,7 @@ def test_import_checks_each_proposal_and_lists_them_first(tmp_path):
                 "¿Hay un problema?",
                 "",
                 "높음",
-            ],  # no change
+            ],  # 수정 전후가 같은 제안
         ],
     )
     result = codex_review.import_results(job, path)
@@ -150,7 +150,7 @@ def test_import_checks_each_proposal_and_lists_them_first(tmp_path):
     assert items[2]["codex"][0]["es"] == "¡Hola!"
     dump(
         job / "rows_signature.json", {"sig": "changed"}
-    )  # episode re-run: old proposals no longer apply
+    )  # 회차를 다시 실행하면 이전 제안은 더 이상 적용할 수 없다.
     assert codex_review.suggestions(job) == {}
 
 

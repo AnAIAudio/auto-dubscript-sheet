@@ -15,7 +15,7 @@ def codes(text, speaker="SUNNY"):
     }
 
 
-# ---------- step 9 ----------
+# ---------- 9단계 ----------
 
 
 def test_forbidden_interjection_vs_verb():
@@ -29,12 +29,12 @@ def test_forbidden_words_names_and_usted():
     assert "wrong_name" in codes("Oye, Min-joon, ven.")
     assert "forbidden" in codes(
         "Minjoon, ven."
-    )  # listed as forbidden, not double-counted
+    )  # 금칙어로 한 번만 집계한다.
     assert codes("¿Usted quiere más, señor?") == {"usted"}
     assert codes("¡Salud, Min-jun!") == set()
     assert codes("¡Şerefe, Min-jun!") == {
         "untranslated"
-    }  # 2026-11-29: toasts in Turkish go in Spanish too
+    }  # 2026-11-29 결정에 따라 튀르키예어 건배사도 스페인어로 옮긴다.
 
 
 @pytest.mark.parametrize(
@@ -69,7 +69,7 @@ def test_reference_sheet_style_errors_are_counted():
     }
 
 
-# ---------- step 10 ----------
+# ---------- 10단계 ----------
 
 
 def test_export_fills_only_speaker_and_text(tmp_path):
@@ -96,7 +96,7 @@ def test_export_fills_only_speaker_and_text(tmp_path):
         [2, "MESERO 1", "00:00:03,000", "00:00:04,500", "¿Mesa para cuatro?"],
         [3, None, "00:00:05,000", "00:00:06,000", "(Canción de fondo)"],
     ]
-    # readable layout: wide text column, wrapped, top-aligned, header frozen (values above are unchanged)
+    # 대사 열을 넓히고 줄바꿈·위쪽 정렬·머리글 고정을 적용하되 위에서 확인한 셀 값은 유지한다.
     assert (
         ws.column_dimensions["E"].width == 80 and ws.column_dimensions["B"].width == 16
     )
@@ -119,7 +119,7 @@ def test_export_refuses_bad_speaker(tmp_path):
         )
 
 
-# ---------- step 11 ----------
+# ---------- 11단계 ----------
 
 
 def test_review_priorities():
@@ -135,7 +135,7 @@ def test_review_priorities():
             "speaker": "SUNNY",
             "voice_guess": "SUNNY",
             "voice_level": "auto",
-        },  # not listed
+        },  # 목록에서 제외한다.
         {
             **base,
             "n": 2,
@@ -156,7 +156,7 @@ def test_review_priorities():
             "speaker": "TOTO",
             "voice_guess": "TOTO",
             "voice_level": "mid",
-        },  # 3 -> 1 by Gemini
+        },  # Gemini 검증으로 우선순위 3에서 1로 올라간다.
         {
             **base,
             "n": 5,
@@ -177,7 +177,7 @@ def test_lowercase_vaya_exclamation_and_ustedes():
     assert codes("No vaya a ser que llueva.") == {"forbidden_maybe"}
     assert (
         codes("¿Ustedes ya comieron?") == set()
-    )  # plural "you" is normal Mexican Spanish
+    )  # 복수 2인칭은 멕시코 스페인어의 일반적인 표현이다.
     assert codes("¿Usted ya comió, señor?") == {"usted"}
 
 
@@ -203,7 +203,7 @@ def test_codes_in_lines_and_untranslated_lines_are_errors(temp_show, monkeypatch
     )
     assert "untranslated" not in codes(
         {"n": 4, "es": "OK", "en": "OK"}
-    )  # too short to judge
+    )  # 너무 짧아 판정할 수 없다.
     assert "untranslated" not in codes(
         {"n": 5, "es": "¡Muchas gracias!", "en": "Thank you so much!"}
     )
@@ -223,7 +223,7 @@ def test_foreign_words_left_in_a_line_are_errors(temp_show):
     )
     assert not any(
         "'Teşekkür'" in m for m in found
-    )  # the longer phrase is reported once
+    )  # 더 긴 문구를 한 번만 보고한다.
     assert not rules.check_row({"n": 2, "speaker": "SUNNY", "es": "Ok, vamos."})
 
 
@@ -267,11 +267,11 @@ def test_priority_one_is_capped_at_twenty_riskiest_open_lines(temp_show):
     first = [i["n"] for i in items if i["priority"] == 1]
     assert (
         len([n for n in first if n not in {1, 2, 3}]) == 20 and 30 in first
-    )  # an error always stays
-    assert {1, 2, 3} <= set(first)  # reviewed lines do not take a slot
+    )  # 오류는 항상 목록에 남긴다.
+    assert {1, 2, 3} <= set(first)  # 검토를 마친 행은 우선순위 한도에서 제외한다.
     assert (
         next(i for i in items if i["n"] == 31)["priority"] == 2
-    )  # a song line is not priority 1
+    )  # 노래 대사는 우선순위 1이 아니다.
     assert (
         "1순위 최대 20줄이라 2순위로"
         in next(i for i in items if i["n"] == 29)["reasons"]

@@ -1,4 +1,4 @@
-"""Startup checks shared by the web server and episode worker."""
+"""웹 서버와 회차 처리 프로세스가 함께 사용하는 시작 검사."""
 
 from pathlib import Path
 

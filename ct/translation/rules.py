@@ -1,7 +1,7 @@
-"""Step 9 · rule check by code (no LLM): forbidden words, name spellings, speaker values, blanks, length.
+"""9단계. LLM 호출 없이 금칙어, 이름 표기, 화자 값, 빈칸, 대사 길이를 검사한다.
 
-Levels: "error" must be zero before delivery (one automatic Claude fix pass is tried first);
-"review" goes to the person's check list (e.g. "usted", which is fine only when the joke needs it).
+납품 전에 error는 0건이어야 하며 먼저 Claude 자동 수정을 한 번 시도한다. review는 사람의 확인 목록에 올린다(예: 농담에 꼭 필요할
+때만 허용하는 ‘usted’).
 """
 
 import re
@@ -21,7 +21,7 @@ def _word(word):
 @cache
 def _compiled(slug, stamp):
     rules = show.get(slug).checks()
-    # "vaya" is forbidden as an exclamation; as the verb ir ("que te vaya bien", "no vaya a ser") it is fine.
+    # ‘vaya’는 감탄사로는 금지하지만 ‘que te vaya bien’, ‘no vaya a ser’ 같은 동사 ir의 활용형은 허용한다.
     return {
         "rules": rules,
         "forbidden": [(w, _word(w)) for w in rules["forbidden"]],
@@ -35,7 +35,7 @@ def _compiled(slug, stamp):
             )
         ],
         "role": re.compile(rules["role_pattern"]),
-        # initials codes (M.J, S.Y) belong in the speaker column only; in the line the name is spelled out
+        # 이니셜 코드(M.J, S.Y)는 화자 열에서만 사용하고 대사에서는 이름을 풀어 쓴다.
         "initials": [
             (
                 cc["code"],
@@ -118,7 +118,7 @@ def compiled():
 
 CAPTION_ONLY = re.compile(
     r"\s*(?:\([^()]*\)[\s,.;]*)+"
-)  # "(Día 1)" · "(A), (B)": on-screen text, nobody says it
+)  # ‘(Día 1)’, ‘(A), (B)’ 등은 발화하지 않는 화면 문구다.
 
 
 def caption_only(text):
@@ -126,14 +126,14 @@ def caption_only(text):
 
 
 def spoken(text):
-    """The part of a line that is said: on-screen text in parentheses is not read aloud, so it does not count for length."""
+    """실제로 발화하는 부분을 구한다. 괄호 안의 화면 문구는 읽지 않으므로 대사 길이에서 제외한다."""
     return re.sub(
         r"^[\s,.;]+|[\s,;]+$", "", re.sub(r"\([^()]*\)", " ", text or "")
     ).strip()
 
 
 def caption_prefix(text):
-    """'(A), (B), speech' → ('(A), (B), ', 'speech'); None when on-screen text is elsewhere in the line."""
+    """'(A), (B), speech'를 ('(A), (B), ', 'speech')로 나눈다. 화면 문구가 행의 다른 위치에 있으면 None이다."""
     m = re.fullmatch(r"((?:\s*\([^()]*\)[\s,.;]*)*)([^()]*)", text or "")
     return (m.group(1), m.group(2)) if m else None
 
@@ -149,7 +149,7 @@ def valid_speaker(code, text):
         return True
     other_songs = {v["song"] for v in lang.LANGS.values()} - {
         c["rules"]["song_text"]
-    }  # another language's song line slipped in
+    }  # 다른 언어로 된 노래 문구가 섞인 경우
     return code == "" and (
         text.strip() == c["rules"]["song_text"]
         or (caption_only(text) and text.strip() not in other_songs)
@@ -157,7 +157,7 @@ def valid_speaker(code, text):
 
 
 def check_row(row, template_row=None):
-    """row: {n, speaker, es}; template_row: {start_ms, end_ms} for the length check."""
+    """row는 {n, speaker, es}, 길이 검사에 쓰는 template_row는 {start_ms, end_ms} 형식이다."""
     issues, text, n = [], row["es"] or "", row["n"]
     c = compiled()
     RULES, FORBIDDEN, INTERJECTION, REVIEW, WRONG = (
@@ -221,7 +221,7 @@ def check_row(row, template_row=None):
         and len(_letters(text).split()) >= 3
         and _letters(text) == _letters(en)
         and ENGLISH & set(_letters(text).split())
-    ):  # same as the English line AND really English words
+    ):  # 영어 자막과 동일하면서 실제 영어 단어를 포함한 경우
         add(
             "error",
             "untranslated",

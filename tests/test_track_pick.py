@@ -6,7 +6,7 @@ from ct.media import audio
 
 @pytest.fixture(scope="module")
 def four_tracks(tmp_path_factory):
-    """Audio-only file with 4 tracks of different tones (440/220/880/660 Hz), like a split broadcast master."""
+    """분리된 방송 마스터처럼 음높이가 다른 네 트랙(440/220/880/660 Hz)을 가진 오디오 전용 파일."""
     path = tmp_path_factory.mktemp("media") / "master.mp4"
     args = []
     for f in (440, 220, 880, 660):
@@ -54,7 +54,7 @@ def test_picks_dialogue_track_and_remembers(tmp_path, four_tracks):
     assert meta["track"] == 3 and meta["tracks"] == 4
     assert load(tmp_path / "track_pick.json")["words"] == [1, 0, 3, 60]
     assert sorted(calls) == [0, 1, 2, 3]
-    # the same video again: cached, no new calls
+    # 같은 영상은 캐시를 사용해 추가 호출이 없다.
     track, _ = audio.pick_track(
         four_tracks, tmp_path, log=lambda *a: None, scorer=scorer
     )
@@ -80,7 +80,7 @@ def test_failure_falls_back_to_track0(tmp_path, four_tracks):
         four_tracks, tmp_path, log=logs.append, scorer=broken
     )
     assert track == 0 and "error" in pick and "0번" in logs[-1]
-    assert not (tmp_path / "track_pick.json").exists()  # retried next time
+    assert not (tmp_path / "track_pick.json").exists()  # 다음 실행 때 다시 시도한다.
 
 
 def test_finished_episode_keeps_its_audio(tmp_path, four_tracks):
@@ -100,7 +100,7 @@ def test_finished_episode_keeps_its_audio(tmp_path, four_tracks):
     )
     assert (
         meta["track"] == 0 and len(calls) == 4
-    )  # existing audio.flac reused, no new check
+    )  # 기존 audio.flac를 재사용하고 다시 검사하지 않는다.
 
 
 def test_has_video(four_tracks, tmp_path):

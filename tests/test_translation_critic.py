@@ -82,7 +82,7 @@ def test_only_verified_fixes_change_lines_and_are_listed_first(temp_show, tmp_pa
     assert out[1]["es"] == "Vamos." and report["rejected"] == [2]
     assert (
         out[2]["es"] == "Bueno, ya, ya, ya, ya llegamos"
-    )  # length fit is off by default
+    )  # 대사 길이 조정은 기본값이 꺼짐이다.
     listed = {i["n"]: i for i in review_list.build(out, template, [])}
     assert listed[1]["priority"] == 1 and "번역 비평" in listed[1]["reasons"]
 

@@ -1,9 +1,8 @@
-"""Step 7 · Mexican-Spanish dubbing lines + final speaker, by Claude (Claude Code CLI, subscription).
+"""7단계. 구독 인증으로 Claude Code CLI를 호출해 멕시코 스페인어 대사와 최종 화자를 정한다.
 
-Claude sees, per row: Korean transcript, English subtitle (reference only, may be wrong),
-the voice step's guess and confidence, and flags. It returns Spanish text and the final speaker:
-a cast code / the guide code / a numbered Spanish role (MESERO 1) / "" for songs.
-Batches run a few at a time; each batch result is cached, so reruns only redo what changed.
+각 행의 한국어 전사, 오류가 있을 수 있는 영어 참고 자막, 음성 단계의 화자 후보·신뢰도, 검토 표시를 제공한다. Claude는 스페인어 대사와
+화자(출연자 코드, 가이드 코드, MESERO 1 같은 번호 붙은 역할, 노래의 경우 빈 문자열)를 반환한다. 몇 묶음씩 병렬로 처리하고 묶음별 결과를
+캐시해 변경된 부분만 다시 실행한다.
 """
 
 import hashlib
@@ -20,15 +19,15 @@ from ct.transcription.timecode import format_ms
 from ct.translation import lang, rules
 
 PROMPT_VERSION = 6
-BATCH = 80  # fewer batches = the style guide and notes are sent fewer times (was 40)
+BATCH = 80  # 묶음 수를 줄여 스타일 지침과 참고 사항의 반복 전송을 줄인다(기존 묶음 크기 40).
 CONTEXT_BEFORE, CONTEXT_AFTER = 4, 3
 PARALLEL = 3
 MODEL = "sonnet"
-# MESERO 1 · P.D 1 · P.D (M) · P.D (H) 2 (a tag in brackets may stand for the number)
+# 역할 코드 예: MESERO 1, P.D 1, P.D (M), P.D (H) 2. 괄호 속 표기가 번호를 대신할 수 있다.
 ROLE = re.compile(
     rf"[{lang.UPPER}]+(?:[. ][{lang.UPPER}]+)*(?: \d+| \([{lang.UPPER}]+\)(?: \d+)?)"
 )
-SONG_TEXT = "(Canción de fondo)"  # Spanish; song_text() gives the show's own
+SONG_TEXT = "(Canción de fondo)"  # 기본 스페인어 문구. song_text()는 작품별 문구를 반환한다.
 
 
 def song_text():
@@ -49,7 +48,7 @@ SCHEMA = {
                     "n",
                     "speaker",
                     "es",
-                ],  # reason and fix only when they say something (saves tokens)
+                ],  # 토큰을 아끼도록 사유와 수정 사항은 내용이 있을 때만 포함한다.
                 "properties": {
                     "n": {"type": "integer"},
                     "speaker": {"type": "string"},
@@ -136,8 +135,9 @@ def _cue_index(en_srt):
 
 
 def _draft_for(es_cues, start, end):
-    """Spanish draft lines overlapping this row (draft SRT timing may be off by a bit); the cue itself when the rows
-    were made from that SRT."""
+    """현재 행과 시간이 겹치는 스페인어 초안 대사를 찾는다. 초안 SRT 시간은 다소 어긋날 수 있다.
+    해당 SRT에서 행을 만든 경우에는 원래 자막 항목을 사용한다.
+    """
     exact = [c for c in es_cues if c["start_ms"] == start and c["end_ms"] == end]
     if exact:
         return exact[0]["text"].replace("\n", " ")[:300]
@@ -149,7 +149,9 @@ def _draft_for(es_cues, start, end):
 
 
 def build_rows(attached, speakers, en_srt=None, es_srt=None, english=None):
-    """english: {n: {"en_audio", "en_sub"}} for shows hosted in English (ct.transcription.english_ref); "en" falls back to en_audio."""
+    """영어 진행 작품에는 ct.transcription.english_ref의 {n: {"en_audio", "en_sub"}}를 전달한다. en이
+    없으면 en_audio를 쓴다.
+    """
     en = _cue_index(en_srt)
     english = english or {}
     es_cues = read_srt(es_srt) if es_srt else []
@@ -252,7 +254,7 @@ def _extra_note():
 
 
 def validate(batch, answer):
-    """Return (rows by n, problems)."""
+    """(행 번호별 결과, 문제 목록)을 반환한다."""
     problems, out = [], {}
     wanted = [r["n"] for r in batch]
     got = [r["n"] for r in answer.get("rows", [])]
@@ -276,8 +278,8 @@ def validate(batch, answer):
             continue
         draft = by_n[item["n"]].get("es_draft", "").strip()
         if draft and not song and (not text or not speaker):
-            # nothing heard and nothing in the script, but the Spanish draft has the line: filled from the draft
-            # after the batch (asking again would only cost a whole batch for the same blank)
+            # 음성·대본에는 없지만 스페인어 초안에는 있는 대사는
+            # 묶음 처리 후 초안에서 채운다. 같은 빈칸을 위해 묶음 전체를 다시 요청하지 않는다.
             out[item["n"]] = {**item, "speaker": speaker, "es": text}
             continue
         if not (
@@ -335,7 +337,7 @@ def translate(
     folder = Path(job) / "translate"
     folder.mkdir(parents=True, exist_ok=True)
     known_roles, results, metas = [], {}, []
-    # Waves of PARALLEL batches; roles found in one wave are passed to the next.
+    # PARALLEL개 묶음씩 실행하고 앞 묶음에서 발견한 역할을 다음 묶음에 전달한다.
     for wave in range(0, len(groups), PARALLEL):
         jobs = []
         with ThreadPoolExecutor(PARALLEL) as pool:
@@ -459,7 +461,7 @@ FIX_SCHEMA = {
 
 
 def fix(job, final, issues, log=print):
-    """One automatic pass: ask Claude to rewrite only the lines the rule check rejected."""
+    """규칙 검사에서 탈락한 대사만 Claude에 한 번 요청해 자동 수정한다."""
     style = show.current().style()
     by_n = {r["n"]: r for r in final}
     problems = {}

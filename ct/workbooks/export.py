@@ -1,9 +1,7 @@
-"""Step 10 · delivery workbook: a copy of the template with B (화자) and E (텍스트1) filled, and C/D
-(시작/종료시간) replaced only where the timecode correction moved a line to the real speech.
+"""10단계. 템플릿을 복사해 B열(화자)과 E열(텍스트1)을 채운다. C·D열(시작·종료 시간)은 실제 발화에 맞춰 타임코드를 보정한 행만 바꾼다.
 
-Writing goes through xlsx_guard.write_checked (proves nothing else in the package changed), then the
-written file is re-read and compared with the template row by row (번호, 시작시간, 종료시간 identical).
-Last, xlsx_layout.tidy makes it readable (column widths, wrapped text, frozen header) and the re-read runs again.
+xlsx_guard.write_checked로 지정된 셀 이외의 변경이 없는지 검증한 뒤, 파일을 다시 읽어 템플릿과 번호·시작·종료 시간을 행별로
+대조한다. 마지막으로 xlsx_layout.tidy로 열 너비·자동 줄바꿈·머리글 고정을 적용하고 다시 읽어 확인한다.
 """
 
 from pathlib import Path
@@ -29,7 +27,7 @@ def changes_for(template_rows, final):
         changes[(SHEET, f"B{t['excel_row']}")] = row["speaker"]
         changes[(SHEET, f"E{t['excel_row']}")] = (
             emotion.prefix(row) + row["es"]
-        )  # "[happy][shout]¡...!"
+        )  # 감정 태그가 붙은 대사 예: "[happy][shout]¡...!"
         if t.get("template_start") and t["start"] != t["template_start"]:
             changes[(SHEET, f"C{t['excel_row']}")] = t["start"]
         if t.get("template_end") and t["end"] != t["template_end"]:
@@ -38,8 +36,8 @@ def changes_for(template_rows, final):
 
 
 def reread_check(template_path, output_path, expected_times=None):
-    """Independent check of the delivered file against the template and the format rules.
-    expected_times: {excel_row: (start, end)} after timecode correction; None = template times.
+    """납품 파일을 템플릿 및 서식 규칙과 독립적으로 대조한다.
+    expected_times는 보정 후의 {엑셀 행: (시작, 종료)}이며 None이면 템플릿 시간을 사용한다.
     """
     problems = []
     a = load_workbook(template_path, read_only=True)
@@ -93,7 +91,7 @@ def export(job, template, template_rows, final, episode):
         raise ExportError(f"출력 재검사 실패 {len(problems)}건: {problems[:5]}")
     xlsx_layout.tidy(
         target
-    )  # wider columns, wrapped text, frozen header: presentation only
+    )  # 열 너비, 자동 줄바꿈, 머리글 고정 등 표시 서식만 바꾼다.
     problems = reread_check(template, target, times)
     if problems:
         raise ExportError(

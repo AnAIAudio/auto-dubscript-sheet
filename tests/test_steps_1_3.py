@@ -7,7 +7,7 @@ from ct.pipeline import inputs
 from ct.transcription import asr_groq
 from ct.transcription.timecode import format_ms, is_comma_text, parse
 
-# ---------- helpers ----------
+# ---------- 테스트 공통 함수 ----------
 
 
 def make_template(path, rows, header=inputs.HEADER, sheet="SRT"):
@@ -62,7 +62,7 @@ def rows_for(times):
     ]
 
 
-# ---------- timecode ----------
+# ---------- 타임코드 ----------
 
 
 def test_timecode_roundtrip():
@@ -73,7 +73,7 @@ def test_timecode_roundtrip():
         parse("17.26")
 
 
-# ---------- step 1 ----------
+# ---------- 1단계 ----------
 
 
 def test_template_ok(tmp_path):
@@ -122,7 +122,7 @@ def test_check_passes_matching_episode(tmp_path, video):
 
 
 def test_check_stops_mismatched_episode(tmp_path, video):
-    """The EP9 case: workbook from another episode, so its times do not exist in this episode's SRT."""
+    """9회 사례. 다른 회차의 시트라서 이 회차 SRT에는 시트의 타임코드가 없다."""
     template = make_template(tmp_path / "t.xlsx", rows_for(TIMES))
     other = [(a + 400, b + 900) for a, b in TIMES]
     with pytest.raises(inputs.InputError, match="회차 불일치"):
@@ -135,7 +135,7 @@ def test_check_stops_template_longer_than_video(tmp_path, video):
         inputs.check(template, video)
 
 
-# ---------- step 2 ----------
+# ---------- 2단계 ----------
 
 
 def test_audio_extract_and_split(tmp_path, video):
@@ -159,14 +159,14 @@ def test_audio_extract_and_split(tmp_path, video):
     assert [c["sha256"] for c in again] == [c["sha256"] for c in chunks]
 
 
-# ---------- step 3 (no network) ----------
+# ---------- 3단계(네트워크 미사용) ----------
 
 
 def test_merge_keeps_each_segment_once():
     chunks = audio.plan(
         20000, chunk_s=10, pad_s=2
-    )  # [0,12000) core 0-10000, [8000,20000) core 10000-20000
-    # One sentence at 9.0-11.5 s (midpoint 10.25 s) is heard by both chunks; chunk 2 owns it.
+    )  # 조각 [0,12000)의 담당 구간은 0~10000, 조각 [8000,20000)의 담당 구간은 10000~20000이다.
+    # 9.0~11.5초 문장은 두 조각 모두에 들어가지만 중간 시점이 10.25초이므로 두 번째 조각이 담당한다.
     first = {
         "segments": [
             {"start": 2.0, "end": 3.0, "text": "처음"},
@@ -194,7 +194,7 @@ def test_merge_keeps_each_segment_once():
 
 
 def test_boundary_twin_cut_differently_is_dropped():
-    """An episode at 50:00: chunk 4 kept 2998.5-2999.9, chunk 5 kept 2998.7-3001.6, both '예시 예능.'"""
+    """회차 50분 지점에서 4번 조각은 2998.5~2999.9초, 5번 조각은 2998.7~3001.6초에 같은 ‘예시 예능.’을 남긴 경우."""
     chunks = audio.plan(20000, chunk_s=10, pad_s=2)
     first = {
         "segments": [{"start": 8.5, "end": 9.9, "text": "예시 예능."}],
@@ -206,7 +206,7 @@ def test_boundary_twin_cut_differently_is_dropped():
                 "start": 0.7,
                 "end": 3.6,
                 "text": "예시 예능.",
-            },  # 8.7-11.6 s, owned by chunk 2
+            },  # 8.7~11.6초 대사는 두 번째 조각이 담당한다.
             {"start": 4.0, "end": 5.0, "text": "치얼스."},
         ],
         "words": [],
@@ -227,7 +227,7 @@ def test_real_repetition_is_kept():
     second = {
         "segments": [{"start": 3.0, "end": 4.0, "text": "날씨가 미쳤다."}],
         "words": [],
-    }  # 11-12 s, no overlap
+    }  # 11~12초 구간과 겹치지 않는다.
     assert len(asr_groq.merge(chunks, [first, second])) == 2
 
 
@@ -258,7 +258,7 @@ def test_limiter_minute_and_day(tmp_path):
     for _ in range(asr_groq.LIMITS["rpm"]):
         limiter.record(limiter.wait_for(5))
     assert clock.slept == []
-    limiter.record(limiter.wait_for(5))  # 19th request in the same minute must wait
+    limiter.record(limiter.wait_for(5))  # 같은 분 안에 보내는 19번째 요청은 대기해야 한다.
     assert clock.slept and clock.slept[0] > 50
     assert limiter.wait_for(1) == asr_groq.MIN_BILLED_S
 
@@ -268,7 +268,7 @@ def test_limiter_daily_budget_raises(tmp_path):
     limiter = asr_groq.Limiter(
         tmp_path / "ledger.json", clock=clock, sleep=clock.sleep, log=lambda *_: None
     )
-    for _ in range(4):  # 4 x 6,900 s spread over the day stays under the hourly cap
+    for _ in range(4):  # 6,900초씩 네 번의 요청을 하루에 분산하면 시간당 한도 이내다.
         limiter.record(limiter.wait_for(6900))
         clock.now += 3700
     with pytest.raises(asr_groq.QuotaExhausted):

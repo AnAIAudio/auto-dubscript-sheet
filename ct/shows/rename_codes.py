@@ -1,11 +1,10 @@
-"""Rename speaker codes of a show for its future episodes (e.g. MJ → M.J).
+"""작품의 이후 회차에서 사용할 화자 코드를 바꾼다(예: MJ → M.J).
 
-    docker compose exec app python -m ct.shows.rename_codes sample-show MJ=M.J SY=S.Y
+docker compose exec app python -m ct.shows.rename_codes sample-show MJ=M.J SY=S.Y
 
-Rewrites the show card (profile.json, style.md) and the voice bank (voices/: JSON keys and values, .npz label arrays,
-refs/<code>.flac). A copy of the voice bank and card is kept first in shows/<slug>/backup_codes_<time>/.
-Episodes already made (jobs/) are left as they are. Clip ids such as "PAPI_0073" keep their old prefix: they are only
-names, and the code itself is always stored next to them.
+먼저 shows/<slug>/backup_codes_<time>/에 작품 카드와 음성 자료를 백업한다. 이후 profile.json, style.md,
+voices/의 JSON 키와 값, .npz 라벨 배열, refs/<code>.flac를 갱신한다. 기존 jobs/ 회차는 보존한다. PAPI_0073
+같은 클립 ID는 이름일 뿐이며 실제 코드는 옆에 저장하므로 접두사를 유지한다.
 """
 
 import json
@@ -59,7 +58,7 @@ def rename(slug, mapping, log=print):
 
     for c in profile["cast"]:
         c["code"] = mapping.get(c["code"], c["code"])
-    # episodes made before the rename keep the old codes; checks still accept them
+    # 변경 전 회차는 예전 코드를 유지하므로 검사에서도 허용한다.
     old = {k: mapping.get(v, v) for k, v in profile.get("old_codes", {}).items()}
     profile["old_codes"] = {**old, **mapping}
     for key in ("relations", "non_cast", "program"):

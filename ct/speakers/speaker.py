@@ -1,13 +1,10 @@
-"""Step 6 · speaker by voice.
+"""6단계. 음성으로 화자를 추정한다.
 
-Per row: one ECAPA vector = mean of (transcribed speech span, template window), episode mean removed
-(channel compensation for TV audio). Rows are scored against the enrolled cast centroids, then
-re-scored with kNN over a bank of enrolment clips + this episode's most confident rows.
+각 행에서 실제 발화 구간과 템플릿 시간 구간의 ECAPA 벡터를 평균내고, 회차 평균을 빼 방송 음향 채널의 차이를 보정한다. 등록한 출연자 중심 벡터와
+비교한 뒤 등록 클립과 이번 회차의 확실한 행을 모아 kNN으로 다시 점수를 매긴다.
 
-Measured on a test episode against the unverified reference sheet: ~79 % overall, ~95 % on the most
-confident ~740 rows. Voice alone cannot tell guides/locals from cast reliably, so this step only
-suggests; step 7 (content + voice hints) makes the final call. Final thresholds come from the
-100-row ground truth (step 6-1).
+시험 회차의 미검증 기준 시트 대비 전체 정확도는 약 79%, 가장 확실한 약 740개 행은 약 95%였다. 음성만으로 가이드·현지인과 출연자를 안정적으로
+구별하기 어려워 여기서는 후보를 제시하고 7단계에서 대사 내용과 음성 단서로 확정한다. 최종 임계값은 6-1단계에서 만든 정답 100행에서 구한다.
 """
 
 import hashlib
@@ -21,10 +18,10 @@ from ct.shows import show
 from ct.speakers.voice import Embedder, load_audio
 
 K = 15
-BANK_TOP, BANK_MARGIN = 0.35, 0.08  # rows good enough to join the kNN bank
-AUTO_MARGIN = 0.21  # kNN vote margin for "auto" (provisional: ≈95 % on ~700 test episode rows vs ref)
-MID_MARGIN = 0.10  # ≈90 % cumulative on a test episode ref
-MAYBE_NON_CAST = 0.05  # best centroid score below this: maybe not a cast member
+BANK_TOP, BANK_MARGIN = 0.35, 0.08  # kNN 참조 자료에 넣을 만큼 신뢰도가 높은 행
+AUTO_MARGIN = 0.21  # 자동 판정에 필요한 kNN 득표 차이. 시험 회차 약 700행에서 기준표 대비 약 95%를 기록한 잠정값이다.
+MID_MARGIN = 0.10  # 시험 회차 기준표 대비 누적 정확도 약 90%
+MAYBE_NON_CAST = 0.05  # 가장 가까운 출연자 중심 벡터 점수도 이 값보다 낮으면 출연자가 아닐 수 있다.
 
 
 def _norm(x):
@@ -40,7 +37,7 @@ def row_spans(rows):
 
 
 def row_vectors(job, rows, log=print):
-    """Cached by the exact spans and audio, so reruns cost nothing."""
+    """정확한 발화 구간과 오디오를 기준으로 캐시해 재실행 시 다시 계산하지 않는다."""
     speech, template = row_spans(rows)
     audio_meta = load(Path(job) / "audio.json")
     key = hashlib.sha256(
@@ -64,7 +61,7 @@ DIM = 192
 
 
 def enrolled_vectors():
-    """Clip vectors saved at enrolment time + learned samples. Empty arrays for a show with no voices yet."""
+    """등록 시 저장한 클립 벡터와 학습 견본을 반환한다. 등록 음성이 없는 작품은 빈 배열을 반환한다."""
     path = show.voices() / "centroids.npz"
     if path.is_file():
         data = np.load(path)
@@ -74,7 +71,7 @@ def enrolled_vectors():
             0, dtype=np.int64
         )
     learned = show.voices() / "learned.npz"
-    if learned.is_file():  # lines a person confirmed or corrected in the review screen
+    if learned.is_file():  # 검토자가 화면에서 확인하거나 고친 대사
         extra = np.load(learned)
         if len(extra["labels"]):
             vectors = np.concatenate([vectors, extra["vectors"]])
@@ -83,10 +80,10 @@ def enrolled_vectors():
 
 
 def classify(rows_v, enroll_v, enroll_labels):
-    """Return (centroid scores, kNN votes) after episode-mean removal."""
+    """회차 평균을 뺀 뒤 (중심 벡터 점수, kNN 득표)를 반환한다."""
     mean = rows_v.mean(axis=0)
     R, E = _norm(rows_v - mean), _norm(enroll_v - mean)
-    # a member with no voice yet gets a zero centroid: never guessed by voice (content decides)
+    # 미등록 출연자는 영벡터를 사용한다. 음성으로 추정하지 않고 대사 내용으로 판정한다.
     centroids = _norm(
         np.stack(
             [
@@ -108,13 +105,13 @@ def classify(rows_v, enroll_v, enroll_labels):
     bank = np.concatenate([E, R[confident]])
     labels = np.concatenate([enroll_labels, guess[confident]])
     sims = R @ bank.T
-    for i, row in enumerate(confident):  # a row must not vote for itself
+    for i, row in enumerate(confident):  # 자기 자신의 행에는 투표하지 않는다.
         sims[row, len(E) + i] = -np.inf
     nearest = np.argsort(-sims, axis=1)[:, :K]
     near_sims = np.take_along_axis(sims, nearest, axis=1)
     near_sims = np.where(
         np.isfinite(near_sims), near_sims, 0.0
-    )  # a small bank can hand back the masked self-match
+    )  # 참조 자료가 적으면 제외 표시한 자기 자신이 결과에 다시 포함될 수 있다.
     votes = (
         np.stack(
             [
@@ -128,12 +125,13 @@ def classify(rows_v, enroll_v, enroll_labels):
     return scores, votes
 
 
-GUEST_LEAD = 0.12  # a guest voice must beat every cast centroid and the other guests by this much
+GUEST_LEAD = 0.12  # 게스트 음성 점수는 모든 출연자 및 다른 게스트보다 이 값 이상 높아야 한다.
 
 
 def _guest_scores(job, attached, rows_v):
-    """This episode's guests (jobs/<show>/EPxx/guest_voices.json: {"GUEST 1": [row numbers], ...}), built from lines
-    whose speaker is certain. Guests change every episode, so they never go into the show's voice bank.
+    """화자가 확실한 행으로 이번 회차의 게스트 음성을 구성한다(jobs/<show>/EPxx/guest_voices.json의 {"GUEST 1": [행
+    번호], ...}).
+    게스트는 회차마다 달라 작품 공통 음성 자료에는 넣지 않는다.
     """
     spec = load(Path(job) / "guest_voices.json", {})
     spec = {code: ns for code, ns in spec.items() if not code.startswith("_") and ns}
@@ -143,7 +141,7 @@ def _guest_scores(job, attached, rows_v):
     spec = {code: [index[n] for n in ns if n in index] for code, ns in spec.items()}
     spec = {
         code: idx for code, idx in spec.items() if idx
-    }  # rows renumbered since: skip, never crash
+    }  # 행 번호가 바뀌었으면 오류 없이 건너뛴다.
     if not spec:
         return None
     R = _norm(rows_v - rows_v.mean(axis=0))
@@ -185,17 +183,17 @@ def _no_voices(job, attached, enrolled):
 def identify(job, attached, log=print):
     calibration = load(
         show.voices() / "calibration.json", {}
-    )  # re-tuned on reviewed lines by the learning check
+    )  # 학습 검증에서 검토 완료 행으로 다시 맞춘 임계값
     auto_margin = calibration.get("auto_margin") or AUTO_MARGIN
     mid_margin = calibration.get("mid_margin") or MID_MARGIN
     rows_v = row_vectors(job, attached, log)
     enroll_v, enroll_labels, enrolled = enrolled_vectors()
     members = {int(k) for k in set(enroll_labels.tolist())}
     if len(members) < 2:
-        # new show, or only one member enrolled (e.g. name tags found for one person): every line would "sound
-        # like" that one person with a big margin, so the voice says nothing. Content decides every line.
+        # 신규 작품이거나 한 사람만 등록된 경우(예: 한 사람의 이름표만 발견됨)에는 모든 행이 그 사람과
+        # 큰 점수 차이로 일치하게 된다. 이 경우 음성 추정을 쓰지 않고 대사 내용으로 모든 행을 판정한다.
         return _no_voices(job, attached, enrolled)
-    # a member missing from the bank is heard as whoever is closest: never "auto" until everyone is enrolled
+    # 미등록자는 가장 비슷한 출연자로 오인되므로 전원이 등록될 때까지 자동 확정하지 않는다.
     partial = len(members) < len(show.cast())
     scores, votes = classify(rows_v, enroll_v, enroll_labels)
     guests = _guest_scores(job, attached, rows_v)
@@ -221,7 +219,7 @@ def identify(job, attached, log=print):
             )
             if (
                 lead >= GUEST_LEAD
-            ):  # sounds like this episode's guest more than any cast member or other guest
+            ):  # 어느 출연자나 다른 게스트보다 이번 회차의 해당 게스트 음성과 가깝다.
                 best, margin = codes[int(order_g[0])], lead
                 level = "auto" if lead >= 2 * GUEST_LEAD else "mid"
         flags = []

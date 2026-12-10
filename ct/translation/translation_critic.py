@@ -1,18 +1,14 @@
-"""Step 8-3 · translation critics (narrow, then verified), before the rule check.
+"""8-3단계. 규칙 검사 전 번역 오류를 좁혀 찾고 별도 호출로 검증한다.
 
-1. Meaning   per batch of lines: does the Spanish say something the Korean does not? One class of error only:
-             wrong meaning, missing/added content, numbers, negation, wrong subject/person, a cast name spelled
-             against the show card, tú/usted against the relations. Style preferences are not errors.
-             A second call verifies each claim and writes the corrected line; only verified fixes are applied.
-2. Length    lines over the speaking-rate limit (too long for their time slot, bad for synthetic voices) are
-             rewritten shorter with the same meaning; kept only if they really fit (counted, not judged).
-Changed lines keep the old text (es_before_critic) and go to the check list (priority 1) with the reason.
-Measured on a test episode (2026-11-29): meaning critic 11 fixes, ~9 clear improvements (a line that said the opposite,
-a missing currency, film titles), 1 risky guess → on by default, every fix listened to by a person.
-Length fit squeezed all 173 long lines into 0.3–0.5 s template slots but changed some meanings → off; replaced by
-ct/translation/fit.py (step 8-5: fair cuts only, meaning check).
-
-jobs/<show>/EPxx/tcritic/ (cached), tcritic_report.json.
+1. 의미: 한국어와 스페인어를 묶음별로 비교해 오역, 누락·추가, 수치·부정·주어·인물 오류, 작품 카드와 다른 이름이나 관계에 맞지 않는
+tú/usted를 찾는다. 취향에 따른 표현 차이는 오류에서 제외한다. 두 번째 호출에서 지적을 검증하고 수정 대사를 작성하며 검증된 수정만 반영한다.
+2. 길이: 발화 속도 한도를 넘는 행은 의미를 유지하며 줄이고, 글자 수를 직접 세어 시간 안에 들어오는 행만 채택한다.
+수정한 행에는 원문을 es_before_critic에 보존하고 사유와 함께 검토 우선순위 1로 표시한다. 2026-11-29 시험 회차의 의미 수정 11건
+중 약 9건은 명확한 개선(반대 의미, 빠진 통화 단위, 영화 제목 등)이었고 1건은 불확실한 추정이었다. 의미 검수는 기본으로 켜며 사람이 수정 대사를
+들어 본다.
+기존 길이 조정은 긴 173행을 0.3~0.5초 템플릿 구간에 맞추다가 일부 의미가 달라졌다. 이 기능은 끄고
+ct/translation/fit.py(8-5단계)의 제한적 축약과 의미 검증으로 대체했다.
+캐시는 jobs/<show>/EPxx/tcritic/, 보고서는 tcritic_report.json이다.
 """
 
 import hashlib
@@ -31,7 +27,7 @@ MODEL = "sonnet"
 BATCH = 60
 PARALLEL = 3
 VERIFY_BATCH = 30
-FIT_CPS = 17  # target when shortening (the rule flags above max_chars_per_second)
+FIT_CPS = 17  # 축약 목표 속도. 규칙 검사에서는 max_chars_per_second를 넘으면 표시한다.
 
 FIND_SCHEMA = {
     "type": "object",
@@ -206,7 +202,7 @@ def run(
         and r["es"] != rules.compiled()["rules"]["song_text"]
     ]
 
-    # 1. meaning
+    # 1. 의미 검수
     batches = [spoken[i : i + BATCH] for i in range(0, len(spoken), BATCH)]
     issues = []
     with ThreadPoolExecutor(PARALLEL) as pool:
@@ -307,7 +303,7 @@ def run(
             row["flags"] = sorted(set(row["flags"]) | {"tcritic_fixed"})
     log(f"  번역 비평: 의심 {len(issues)}줄 → 검증 통과 {len(fixed)}줄 고침")
 
-    # 2. length fit
+    # 2. 길이 조정
     limit = rules.compiled()["rules"]["max_chars_per_second"]
     long_rows = [
         r

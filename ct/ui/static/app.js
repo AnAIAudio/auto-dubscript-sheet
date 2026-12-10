@@ -7,10 +7,10 @@ const api = async (url, opts) => {
 };
 const pad = (ep) => String(ep).padStart(2, "0");
 let timer = null;
-let here = { page: "home", slug: null, ep: null };     // what the left menu highlights
-let lastShow = null;                                    // the show whose episodes the menu lists
+let here = { page: "home", slug: null, ep: null };     // 왼쪽 메뉴에서 강조할 항목
+let lastShow = null;                                    // 메뉴에 회차 목록을 표시할 작품
 
-// ---------- left menu ----------
+// ---------- 왼쪽 메뉴 ----------
 const JOB_STATE = { running: ["처리 중", "run"], queued: ["대기", "wait"], done: ["완료", "ok"], failed: ["실패", "bad"], none: ["-", ""] };
 async function services() {
   let s;
@@ -47,7 +47,7 @@ function renderNav(s) {
     <a class="nav design-link ${here.page === "design" ? "on" : ""}" href="#/design"><span>⚙ 설계 노트</span><small>기술·디테일</small></a>`;
 }
 
-// ---------- home: new episode ----------
+// ---------- 홈 화면에서 새 회차 등록 ----------
 let picked = [];
 function kindOf(name) {
   const n = name.toLowerCase();
@@ -121,13 +121,13 @@ async function home() {
   show();
 }
 
-// ---------- episode ----------
+// ---------- 회차 화면 ----------
 const GROUPS = [["준비", "받아쓰기·타임코드", ["inputs", "audio", "asr", "timing"]],
   ["화자", "자막·목소리", ["attach", "enroll", "speaker", "captions", "critic", "gemini"]],
   ["번역", "브리핑·비평·감정", ["briefing", "translate", "tcritic", "fit", "emotion"]],
   ["검사", "규칙·양식", ["rules", "export"]], ["확인 목록", "", ["review"]]];
 
-// steps that can be switched off per episode (server key no_xxx = off); the boxes show "on"
+// 회차별로 끌 수 있는 단계. 서버의 no_xxx는 꺼짐을 뜻하고, 화면 체크 상자는 켜짐을 표시한다.
 const OPTION_LABEL = { no_tcritic: "번역 비평", no_fit: "길이 맞춤", no_emotion: "감정 태그" };
 function optionBoxes(options, where) {
   return Object.entries(OPTION_LABEL).map(([k, label]) =>
@@ -219,7 +219,7 @@ function foldLog(j, shift, open = false) {
     <pre class="log">${esc(j.log.join("\n"))}</pre></div></details>`;
 }
 
-// ---------- Codex final review ----------
+// ---------- Codex 최종 검수 ----------
 function codexCard(slug, ep, cx) {
   const ex = cx && cx.export, im = cx && cx.import;
   return `<div class="card" id="codex"><h2>Codex 최종 검수<span>번역·외국어만</span></h2>
@@ -261,7 +261,7 @@ function codexWire(slug, ep, render) {
   };
 }
 
-// ---------- learning check ----------
+// ---------- 학습 결과 확인 ----------
 async function learningCard(slug, ep) {
   const box = $("#learning_box");
   if (!box) return;
@@ -297,7 +297,7 @@ async function learningCard(slug, ep) {
   });
 }
 
-// ---------- review ----------
+// ---------- 검토 화면 ----------
 async function review(slug, ep, priority, mode = "review") {
   clearInterval(timer);
   here = { page: "job", slug, ep };
@@ -306,7 +306,7 @@ async function review(slug, ep, priority, mode = "review") {
   const [{ items }, info] = await Promise.all([
     api(picking ? `/api/jobs/${slug}/${ep}/samples` : `/api/jobs/${slug}/${ep}/review?priority=${priority}`),
     api(`/api/jobs/${slug}/${ep}`)]);
-  // number keys follow this show's cast: 1..n people (max 7), then the guide, then "type a name"
+  // 숫자 키는 이 작품의 출연자 순서(1번부터 최대 7명), 가이드, ‘이름 직접 입력’ 순으로 배정한다.
   const CAST = info.cast || {};
   const codes = Object.keys(CAST).slice(0, 7);
   const keyCode = Object.fromEntries(codes.map((c, k) => [String(k + 1), c]));
@@ -345,8 +345,8 @@ async function review(slug, ep, priority, mode = "review") {
   };
   const play = () => { if (!items[i]) return; audio.src = `/api/jobs/${slug}/${ep}/clip/${items[i].n}.wav`; audio.play().catch(() => {}); };
   const save = (patch) => {
-    // Update this line and move on at once; the request finishes in the background, so fast key
-    // presses can never land on the same line twice.
+    // 현재 행을 갱신하고 바로 다음 행으로 이동한다. 요청은 백그라운드에서 완료되므로
+    // 키를 빠르게 연달아 눌러도 같은 행에 두 번 적용되지 않는다.
     const it = items[i];
     const body = { n: it.n, speaker: "speaker" in patch ? patch.speaker : it.new_speaker ?? null, es: patch.es ?? it.new_es ?? null,
       action: patch.action || "change", sample: patch.sample ?? it.sample ?? false };
@@ -409,7 +409,7 @@ async function review(slug, ep, priority, mode = "review") {
   draw(); play();
 }
 
-// ---------- agent: a title in, a show card out ----------
+// ---------- 에이전트가 제목에서 작품 카드를 작성하는 화면 ----------
 async function agentPage() {
   clearInterval(timer);
   here = { page: "agent", slug: null, ep: null };
@@ -478,7 +478,7 @@ function agentLive(st) {
         <span class="mute">${w.state === "done" ? `검색 ${w.searched ?? "-"}번` : w.state === "failed" ? "다시 시도하면 이것만 다시 해요" : "조사 중…"}</span></div>`; }).join("")}</div>`;
 }
 
-function profileView(p) {      // a show made before the agent: its live card, read-only
+function profileView(p) {      // 에이전트 도입 전 작품은 현재 카드를 읽기 전용으로 표시한다.
   return `<div class="card"><h2>작품 카드<span>에이전트 이전에 만든 작품 · 보기 전용</span></h2>
       <p class="mute" style="margin-top:0">${esc(p.program)}</p>
       <div class="people">${p.cast.map((c) => `<div class="person"><div class="ph"><span class="code" style="font-weight:700;font-size:18px">${esc(c.code)}</span>
@@ -489,7 +489,7 @@ function profileView(p) {      // a show made before the agent: its live card, r
       ${p.relations ? `<details><summary>관계·말투</summary><p>${esc(p.relations)}</p></details>` : ""}</div>`;
 }
 const CONF = { alta: "높음", media: "보통", baja: "낮음" };
-let langKo = "스페인어";            // the language of the show page being shown (스페인어 / 포르투갈어)
+let langKo = "스페인어";            // 현재 작품 화면에 표시할 언어(스페인어 또는 포르투갈어)
 function personCard(c, k) {
   const src = c.sources || [];
   return `<div class="person" data-k="${k}">
@@ -511,7 +511,7 @@ async function showPage(slug) {
   try { st = await api(`/api/shows/${slug}`); } catch (e) { $("#app").innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
   if (st.status === "drafting") {
     if ($("#agent_live") && $("#app").dataset.slug === slug) {
-      $("#agent_live").innerHTML = agentLive(st);    // only the progress changes: a file being chosen below stays
+      $("#agent_live").innerHTML = agentLive(st);    // 진행 상태만 갱신해 아래에서 선택 중인 파일을 유지한다.
     } else {
       services();
       $("#app").dataset.slug = slug;
@@ -647,7 +647,7 @@ function episodeCard(slug, st) {
   };
 }
 
-// ---------- design notes ----------
+// ---------- 설계 노트 ----------
 async function designPage() {
   here = { page: "design", slug: null, ep: null };
   services();
@@ -681,7 +681,7 @@ async function designPage() {
   };
 }
 
-// ---------- router ----------
+// ---------- 화면 경로 처리 ----------
 function route() {
   document.onkeydown = null;
   clearInterval(timer); clearTimeout(timer);

@@ -1,12 +1,10 @@
-"""English references for shows hosted (partly) in English — on when profile.json has "english_reference": true.
+"""영어로 일부 또는 전부 진행하는 작품의 영어 참고 자료. profile.json의 english_reference가 true이면 사용한다.
 
-Korean Whisper turns English speech into a Korean paraphrase, so for such shows "ko" is a weak source. Two more
-references per line, both free:
-  en_audio  Groq Whisper forced to English on the same audio chunks (the original words when the line was spoken in
-            English; an English paraphrase when it was spoken in Korean).
-  en_sub    the English subtitle burned into the video, read with Tesseract at the end of the line (official, but
-            it scrolls: the newest part after the last "//" belongs to the line, the rest is context).
-The translation prompt receives both; the show's style guide says how to weigh them.
+Whisper가 영어 대사를 한국어로 풀어 쓰면 ko만으로는 원문을 확인하기 어렵다. 두 가지 무료 자료를 행별로 추가한다.
+en_audio는 같은 오디오 조각을 Groq Whisper에서 영어로 전사한다. 영어 발화는 원문, 한국어 발화는 영어로 풀어 쓴 문장이 된다.
+en_sub는 대사 끝 시점에 영상에 입혀진 공식 영어 자막을 Tesseract로 읽는다. 누적 표시되므로 마지막 “//” 이후가 현재 대사이고 앞부분은
+문맥이다.
+번역 프롬프트에 두 자료를 모두 제공하며 작품별 스타일 지침에 따라 반영한다.
 """
 
 import subprocess
@@ -17,7 +15,7 @@ from ct.media import captions
 from ct.transcription import asr_groq
 
 PAD_MS = 150
-SUB_CROP = "crop=iw:ih*0.32:0:ih*0.68"  # the subtitle box sits in the bottom third
+SUB_CROP = "crop=iw:ih*0.32:0:ih*0.68"  # 자막 상자는 화면 아래쪽 3분의 1에 있다.
 VERSION = 2
 
 
@@ -86,13 +84,13 @@ def _subtitles(job, video, rows, log=print):
         ]
         lines.sort(
             key=lambda line: -line["box"][1]
-        )  # Vision boxes start at the bottom: top line first
+        )  # 자막 상자 좌표는 아래가 원점이므로 위쪽 행부터 정렬한다.
         out[n] = " ".join(line["text"] for line in lines)
     return out
 
 
 def build(job, video, rows, chunks, prompt=None, log=print):
-    """{n: {"en_audio": str, "en_sub": str}} for every row, cached in english_ref.json."""
+    """행별 영어 참조 {n: {"en_audio": str, "en_sub": str}}를 english_ref.json에 캐시한다."""
     job = Path(job)
     cached = load(job / "english_ref.json")
     key = [VERSION, [(r["n"], r["start_ms"], r["end_ms"]) for r in rows]]

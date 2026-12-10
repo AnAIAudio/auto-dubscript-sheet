@@ -1,4 +1,4 @@
-/* auto-dubscript-sheet · design A "calm light" in the AnAI logo colours (2026-11-30): pink → coral like the logo, soft pink instead of grey */
+/* auto-dubscript-sheet 디자인 A ‘차분한 밝은 화면’(2026-11-30). AnAI 로고의 분홍~코랄 색을 사용하고 회색 배경을 연분홍으로 바꾼다. */
 :root {
   color-scheme: light;
   --bg: #FFF6FA; --card: #fff; --ink: #2A1B24; --mute: #8B6F7E; --line: #F6DCE8; --soft: #FFF9FC;
@@ -12,7 +12,7 @@ html, body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5
 body { display: flex; min-height: 100vh; }
 a { color: var(--acc); }
 
-/* ---------- left menu ---------- */
+/* ---------- 왼쪽 메뉴 ---------- */
 #side { width: 252px; flex: none; background: #fff; border-right: 1px solid var(--line); padding: 18px 14px; display: flex; flex-direction: column;
   position: sticky; top: 0; height: 100vh; overflow-y: auto; }
 .brand { display: flex; gap: 10px; align-items: center; padding: 2px 8px 18px; text-decoration: none; color: var(--ink); }
@@ -39,7 +39,7 @@ a { color: var(--acc); }
 .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 4px; background: #bbb; }
 .dot.ok { background: var(--ok); } .dot.bad { background: var(--bad); } .dot.run { background: var(--acc); animation: pulse 1.2s infinite; }
 
-/* ---------- page ---------- */
+/* ---------- 페이지 본문 ---------- */
 main { flex: 1; min-width: 0; padding: 28px 36px 60px; max-width: 1280px; }
 .head { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; flex-wrap: wrap; }
 .head h1 { font-size: 24px; margin: 0; }
@@ -70,7 +70,7 @@ details > summary { cursor: pointer; color: #374151; }
 .tag { font-size: 12px; padding: 1px 8px; border-radius: 10px; background: #F8E4EE; color: #444; }
 .tag.need { background: #FEE2E2; color: var(--bad); }
 
-/* stepper (episode progress) */
+/* 회차 진행 단계 표시 */
 .stepper { display: flex; align-items: center; }
 .st { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
 .st:last-child { flex: 0 0 auto; }
@@ -82,7 +82,7 @@ details > summary { cursor: pointer; color: #374151; }
 .bar { height: 6px; background: #F6DCE8; border-radius: 4px; overflow: hidden; margin-top: 16px; } .bar i { display: block; height: 100%; background: var(--grad); transition: width .4s; }
 pre.log { background: #15171C; color: #D6D9E0; padding: 12px; border-radius: 8px; font-size: 12px; max-height: 260px; overflow: auto; white-space: pre-wrap; }
 
-/* check-list counts */
+/* 확인 목록 건수 */
 .pr { display: flex; gap: 10px; }
 .p { flex: 1; border-radius: 10px; padding: 12px 14px; background: var(--soft); border: 1px solid var(--line); }
 .p b { font-size: 26px; display: block; line-height: 1.2; } .p small { color: var(--mute); }
@@ -100,14 +100,14 @@ pre.log { background: #15171C; color: #D6D9E0; padding: 12px; border-radius: 8px
 .file .n { flex: 1; min-width: 0; word-break: break-all; }
 .mini { display: flex; gap: 8px; margin: 4px 0 12px; } .mini div { flex: 1; font-size: 12px; background: var(--soft); border-radius: 8px; padding: 8px 10px; color: #4B5563; }
 
-/* drop zone */
+/* 파일을 끌어다 놓는 영역 */
 .drop { border: 2px dashed #F2CADB; border-radius: 12px; padding: 34px; text-align: center; background: var(--soft); cursor: pointer; }
 .drop.over { border-color: var(--pink); background: var(--grad-soft); }
 .drop b { display: block; font-size: 16px; margin-bottom: 4px; }
 .files { margin: 12px 0 0; padding: 0; list-style: none; font-size: 13.5px; }
 .files li { padding: 5px 0; border-bottom: 1px solid #F8E4EE; display: flex; justify-content: space-between; gap: 10px; }
 
-/* agent */
+/* 작품 등록 에이전트 */
 .hero { border-radius: 16px; padding: 26px 28px; margin-bottom: 16px; color: #fff; background: linear-gradient(135deg, #FF7EC8 0%, #FF4E5E 100%); }
 .hero h1 { margin: 0 0 6px; font-size: 24px; } .hero p { margin: 0 0 16px; opacity: .92; max-width: 720px; }
 .hero .ask { display: flex; gap: 8px; } .hero input[type=text] { flex: 1; font-size: 16px; padding: 12px 14px; border: 0; border-radius: 10px; }
@@ -125,7 +125,7 @@ pre.log { background: #15171C; color: #D6D9E0; padding: 12px; border-radius: 8px
 .cardlist a { display: block; border: 1px solid var(--line); border-radius: 12px; padding: 14px; background: #fff; text-decoration: none; color: var(--ink); }
 .cardlist a:hover { border-color: var(--pink); box-shadow: 0 2px 10px rgba(255, 78, 94, .12); }
 
-/* review */
+/* 검토 화면 */
 .sticky { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 10px 0 12px; border-bottom: 1px solid var(--line); margin-bottom: 12px; }
 .review { display: grid; grid-template-columns: 1fr; gap: 8px; }
 .item { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; cursor: pointer; }
@@ -140,7 +140,7 @@ pre.log { background: #15171C; color: #D6D9E0; padding: 12px; border-radius: 8px
 kbd { background: #fff; border: 1px solid #F2CADB; border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; font-size: 11px; }
 .codex { margin-top: 6px; padding: 5px 9px; background: var(--grad-soft); border-left: 3px solid var(--purple); border-radius: 6px; }
 
-/* brand touches */
+/* 브랜드 색상과 장식 */
 .head h1 { letter-spacing: -.01em; }
 .card > h2::before { content: ""; display: inline-block; width: 4px; height: 14px; border-radius: 2px; background: var(--grad); margin-right: 8px; vertical-align: -1px; }
 .card > h2 { justify-content: flex-start; } .card > h2 span { margin-left: auto; }
@@ -148,7 +148,7 @@ kbd { background: #fff; border: 1px solid #F2CADB; border-bottom-width: 2px; bor
 a { color: var(--acc); }
 #side::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 4px; background: var(--grad); }
 
-/* narrower windows (laptop, side-by-side): one column, stepper as a row of tiles */
+/* 노트북이나 창을 나란히 띄운 좁은 화면에서는 한 열로 배치하고 진행 단계는 타일 한 줄로 표시한다. */
 .st .t { min-width: 0; }
 @media (max-width: 1280px) {
   .grid, .grid2 { grid-template-columns: 1fr; }
@@ -165,7 +165,7 @@ a { color: var(--acc); }
   .pr { flex-wrap: wrap; }
 }
 
-/* soft logo pink in place of grey (design A, 2026-11-30) */
+/* 회색을 로고의 연분홍으로 대체한 디자인 A(2026-11-30) */
 #side { background: #FFFBFD; border-right-color: var(--line); }
 .card { box-shadow: 0 1px 2px rgba(232, 69, 124, .05); }
 .mini div { background: #FFF2F8; color: #7A4F63; }
@@ -176,14 +176,14 @@ a { color: var(--acc); }
 th { color: #A07A8C; }
 .tag { background: #FFEAF2; color: #8A4D68; }
 
-/* background in the logo colours (2026-11-30, mock-up option 3): page and left menu on a pink tint, white cards */
+/* 로고 색을 적용한 배경(2026-11-30, 시안 3). 페이지와 왼쪽 메뉴는 연분홍, 카드는 흰색으로 표시한다. */
 body { background: linear-gradient(135deg, #FFD3EC 0%, #FFC4D2 60%, #FFB8C0 100%) fixed; }
 #side { background: rgba(255, 255, 255, .55); border-right-color: rgba(255, 255, 255, .7); backdrop-filter: blur(6px); }
 .card { border-color: rgba(255, 255, 255, .7); box-shadow: 0 4px 16px rgba(200, 40, 90, .10); }
 main .head button { background: rgba(255, 255, 255, .85); }
 .sticky { background: linear-gradient(135deg, #FFD3EC 0%, #FFC8D8 100%); }
 
-/* show card: one card per person (2026-11-30) */
+/* 작품 카드에서 인물마다 카드를 하나씩 표시한다(2026-11-30). */
 .people { display: grid; grid-template-columns: repeat(auto-fill, minmax(440px, 1fr)); gap: 12px; }
 .person { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; background: var(--soft); display: flex; flex-direction: column; gap: 10px; }
 .person .ph { display: flex; gap: 12px; align-items: flex-end; }
@@ -206,7 +206,7 @@ input:not([type]):focus { outline: 3px solid #FFE3EE; border-color: var(--purple
 .person input.code { font-size: 16px; font-weight: 700; }
 label.opt { display: inline-flex; gap: 5px; align-items: center; font-size: 13px; cursor: pointer; }
 .row.opts { margin-top: 10px; }
-/* ---------- design notes ---------- */
+/* ---------- 설계 노트 ---------- */
 .design-link { margin-top: 10px; }
 details.dn { border-top: 1px solid var(--line); padding: 10px 2px; }
 details.dn:first-of-type { border-top: 0; }

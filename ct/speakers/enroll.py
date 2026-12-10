@@ -1,7 +1,7 @@
-"""Step 5 · enrol the four cast voices.
+"""5단계. 출연자 네 명의 음성을 등록한다.
 
-candidates(): seed rows -> WAV clips + review.html (a person listens and marks each clip)
-build():      accepted clips -> one centroid per cast member + leave-one-out check
+candidates()는 후보 대사에서 WAV 클립과 사람이 듣고 판정할 review.html을 만든다.
+build()는 채택한 클립으로 출연자별 중심 벡터를 구하고 각 클립을 하나씩 제외하며 검증한다.
 """
 
 import html
@@ -48,7 +48,7 @@ def candidates(job, seeds_file, attached, log=print):
     audio = load_audio(Path(job) / "audio.flac")
     embedder = Embedder()
     vectors = embedder.embed(audio, [c["span_ms"] for c in picked])
-    # How much each clip sounds like the other clips of the same person (outliers are suspicious).
+    # 각 클립이 같은 사람의 나머지 클립과 얼마나 비슷한지 확인한다. 유독 다른 클립은 검토가 필요하다.
     for code in show.cast():
         idx = [i for i, c in enumerate(picked) if c["code"] == code]
         for i in idx:
@@ -135,9 +135,8 @@ render();
 
 
 def build(decisions, job, log=print, provisional=False):
-    """decisions: {clip_id: 'yes'|'no'|'unsure'} -> centroids + leave-one-out accuracy.
-
-    provisional=True marks an automatic pick (development only) until a person has listened.
+    """decisions의 {clip_id: 'yes'|'no'|'unsure'}로 중심 벡터와 클립 하나씩을 제외한 검증 정확도를 구한다.
+    provisional=True는 사람이 듣기 전의 개발용 자동 선택임을 표시한다.
     """
     clips = {c["id"]: c for c in load(show.voices() / "candidates.json")["clips"]}
     accepted = [clips[i] for i, v in decisions.items() if v == "yes" and i in clips]
@@ -210,16 +209,16 @@ def build(decisions, job, log=print, provisional=False):
 
 
 AUTO_MIN_LINES = (
-    3  # a member needs this many name-tagged lines to be enrolled automatically
+    3  # 자동 등록에 필요한 출연자별 최소 이름표 대사 수
 )
 AUTO_MAX_LINES = 40
 AUTO_MIN_MS = 1000
 
 
 def from_captions(job, attached, vectors, found, log=print):
-    """First episode of a new show: enrol voices from lines whose on-screen name tag names the speaker.
-    Measured on a test episode: 129 tagged lines gave the same accuracy as 32 clips a person had confirmed
-    (reference 77.8 % vs 78.1 %). Members with too few tagged lines stay unenrolled (content decides for them).
+    """신규 작품 첫 회차에는 화면 이름표로 화자가 확인된 행에서 음성을 등록한다.
+    시험 회차의 이름표 행 129개와 사람이 확인한 클립 32개의 기준표 대비 정확도는 각각 77.8%, 78.1%였다. 이름표가 부족한 출연자는
+    등록을 보류하고 대사 내용으로 판정한다.
     """
     cast = show.cast()
     order = {a["n"]: i for i, a in enumerate(attached)}

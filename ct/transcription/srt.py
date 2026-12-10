@@ -1,4 +1,4 @@
-"""SRT reading (ported from the old app's subtitles.read_srt)."""
+"""SRT 자막을 읽는다. 이전 앱의 subtitles.read_srt에서 옮겼다."""
 
 import re
 from pathlib import Path

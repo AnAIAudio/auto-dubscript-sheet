@@ -1,12 +1,11 @@
-"""Korean broadcast script (대본) with speakers but no timecodes → Korean text and speaker per sheet row. No Claude.
+"""타임코드 없이 화자가 적힌 한국어 방송 대본을 시트 행별 한국어 대사와 화자로 변환한다. Claude는 사용하지 않는다.
 
-The script says who says what, in order. The audio transcript (Groq) says when. Both are reduced to their Hangul/
-letters/digits and lined up character by character (difflib, in order); every script word then gets the time of the
-transcript characters it matched, and lands on the sheet row (Spanish SRT cue) whose time it falls in.
-  - a row's "ko" becomes the script words in it; its speaker is the script speaker who says most of it
-  - a row with no script words keeps the transcript ("script_missing": ad-lib, cut, or the script skipped it)
-  - script lines that never matched the audio are reported (edited out of the broadcast or reordered)
-On-screen captions in the script ("영상자막" blocks) are not speech and are left out.
+대본은 발화 순서와 화자를, Groq 전사는 시간을 제공한다. 양쪽에서 한글·문자·숫자를 추려 difflib로 순서대로 글자를 맞춘다. 대본 단어에 일치한
+전사 글자의 시간을 부여하고 해당 시간의 시트 행(스페인어 SRT 항목)에 배정한다.
+- 행의 ko에는 대본 단어를, 화자에는 해당 행의 가장 많은 부분을 말한 사람을 넣는다.
+- 대본 단어가 없는 행은 기존 전사를 유지하고 script_missing으로 표시한다(애드리브·편집·대본 누락).
+- 음성과 일치하지 않은 대본 행은 별도로 보고한다(방송에서 잘렸거나 순서가 바뀐 경우).
+대본의 ‘영상자막’ 블록은 발화가 아니므로 제외한다.
 """
 
 import bisect
@@ -29,10 +28,10 @@ GROUP = {
     "다 같이",
     "일동",
     "전원",
-}  # "대원" alone = one unnamed member
+}  # ‘대원’만 적혀 있으면 이름을 알 수 없는 대원 한 명을 뜻한다.
 GROUP_CODE = "TODOS"
-MIN_COVERAGE = 0.3  # a script line counts as found when this share of its characters matched the audio
-NEAR_MS = 1500  # a word between two rows goes to the nearer one if it is this close
+MIN_COVERAGE = 0.3  # 대본 행을 찾았다고 판정하는 최소 글자 일치 비율
+NEAR_MS = 1500  # 단어가 두 행 사이에 있고 이 거리 이내면 더 가까운 행에 붙인다.
 _KEEP = re.compile(r"[가-힣A-Za-z0-9]")
 
 
@@ -47,7 +46,7 @@ def _paragraph_text(p):
 
 
 def read_lines(path):
-    """Paragraph texts of a .docx or .txt script (tabs kept: they separate speaker and line)."""
+    """.docx 또는 .txt 대본의 문단을 읽는다. 화자와 대사를 구분하는 탭은 보존한다."""
     path = Path(path)
     if path.suffix.lower() == ".docx":
         root = ET.fromstring(zipfile.ZipFile(path).read("word/document.xml"))
@@ -56,8 +55,8 @@ def read_lines(path):
 
 
 def parse(lines):
-    """[{"who": name as written, "text": line}] in script order. "name<TAB>line" starts a speaker; a line with no name
-    continues the last one; caption blocks (영상자막) and their following lines are skipped.
+    """대본 순서대로 [{"who": 표기된 이름, "text": 대사}]를 반환한다. ‘이름<TAB>대사’에서 화자가 바뀌며, 이름이 없으면 이전 화자의
+    대사다. ‘영상자막’ 블록과 그 안의 줄은 건너뛴다.
     """
     out, who = [], None
     for raw in lines:
@@ -73,7 +72,7 @@ def parse(lines):
             continue
         text = re.sub(
             r"\([^)]*\)", " ", text
-        ).strip()  # stage directions in brackets are not spoken
+        ).strip()  # 괄호 안의 지문은 발화에서 제외한다.
         if _KEEP.search(text):
             out.append({"who": who, "text": text})
     return out
@@ -84,8 +83,8 @@ def _edits(a, b):
 
 
 def speaker_map(names, cast):
-    """Script names → speaker codes. Given names (성주 → 김성주), full names, call names; a group → TODOS;
-    "주용,정원" → the first; a one-letter typo only when it fits exactly one person. Unknown → "".
+    """대본의 본명·성 없는 이름(성주 → 김성주)·호칭을 화자 코드로 바꾼다. 단체는 TODOS, ‘주용,정원’은 첫 사람을 쓴다. 한 글자 오타는
+    후보가 한 명일 때만 허용한다. 식별할 수 없으면 빈 문자열이다.
     """
     keys = {}
     for c in cast:
@@ -121,7 +120,7 @@ def _chars(text):
 
 
 def align(utterances, asr):
-    """Time (ms) for each word of each script line, from the transcript; None when the line was not found."""
+    """전사에서 대본 행의 단어별 시간(밀리초)을 구한다. 행을 찾지 못했으면 None이다."""
     words = [w for w in all_words(asr) if _KEEP.search(w["word"])]
     a_chars, a_time = [], []
     for w in words:
@@ -162,7 +161,7 @@ def align(utterances, asr):
             tokens.append(
                 {"text": m.group(), "ms": sorted(ts)[len(ts) // 2] if ts else None}
             )
-        # words that matched nothing take the time of their neighbours in the same line
+        # 일치한 글자가 없는 단어에는 같은 행의 이웃 단어 시간을 쓴다.
         known = [k for k, t in enumerate(tokens) if t["ms"] is not None]
         for k, t in enumerate(tokens):
             if t["ms"] is None and known:
@@ -184,7 +183,7 @@ def align(utterances, asr):
 
 
 def to_rows(rows, aligned, codes):
-    """{n: {"ko": script text, "speaker": code, "who": names, "multi": bool}} for rows that got script words."""
+    """대본 단어가 배정된 행에 {n: {"ko": 대본 대사, "speaker": 코드, "who": 이름들, "multi": bool}}를 반환한다."""
     starts = [r["start_ms"] for r in rows]
     got = {}
     unplaced = 0
@@ -215,7 +214,7 @@ def to_rows(rows, aligned, codes):
         weight = {}
         for u, text in parts:
             weight[u] = weight.get(u, 0) + len(text)
-        lines = sorted(weight)  # script order
+        lines = sorted(weight)  # 대본 순서
         main = max(lines, key=lambda u: weight[u])
         who = aligned[main]["who"]
         out[n] = {
@@ -228,8 +227,9 @@ def to_rows(rows, aligned, codes):
 
 
 def fill_gaps(rows, aligned, codes, placed):
-    """Script lines the transcript never heard (short shouts, overlaps) go, in order, into the empty rows between the
-    heard lines around them. Marked as guessed: the position is inferred, not heard."""
+    """짧은 외침이나 겹치는 말처럼 전사에 없는 대본 행은 앞뒤에서 일치한 대사 사이의 빈 행에 순서대로 넣는다.
+    음성으로 확인한 위치가 아니므로 추정값으로 표시한다.
+    """
     times = [
         [t["ms"] for t in u["tokens"] if t["ms"] is not None] if u["found"] else []
         for u in aligned
@@ -257,7 +257,7 @@ def fill_gaps(rows, aligned, codes, placed):
         ]
         if not empty:
             continue
-        # spread the lines over the empty rows in order (several lines share a row when rows are fewer)
+        # 빈 행에 대사를 순서대로 나눈다. 빈 행이 적으면 여러 대사가 한 행을 공유한다.
         for i, k in enumerate(run):
             row = empty[min(len(empty) - 1, i * len(empty) // len(run))]
             got = guessed.setdefault(row["n"], {"ko": [], "who": []})
@@ -276,7 +276,7 @@ def fill_gaps(rows, aligned, codes, placed):
 
 
 def apply(job, attached, asr, script_path, log=print):
-    """Puts the script's Korean and speaker on the attached rows. Returns {n: speaker code} and a report."""
+    """연결한 행에 대본의 한국어 대사와 화자를 반영하고 {n: 화자 코드}와 보고서를 반환한다."""
     utterances = parse(read_lines(script_path))
     codes = speaker_map({u["who"] for u in utterances}, show.current().profile["cast"])
     aligned = align(utterances, asr)

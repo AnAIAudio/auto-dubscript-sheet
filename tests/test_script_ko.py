@@ -1,4 +1,4 @@
-"""Korean script (대본) with speakers, no times → text and speaker per row."""
+"""시간 정보 없이 화자가 적힌 한국어 대본에서 행별 대사와 화자를 구한다."""
 
 from ct.transcription import script_ko
 
@@ -40,8 +40,8 @@ def test_speaker_map():
         and m["대원들"] == "TODOS"
         and m["희철 "] == "H.C"
     )
-    assert m["동렿"] == ""  # one letter from both 동록 and 동열: unknown
-    assert m["대원"] == ""  # one unnamed member, not a group
+    assert m["동렿"] == ""  # ‘동록’, ‘동열’과 모두 한 글자 차이라 화자를 특정할 수 없다.
+    assert m["대원"] == ""  # 단체가 아닌 이름 없는 대원 한 명
 
 
 def _asr(words):
@@ -60,7 +60,7 @@ def test_align_rows_and_fill_gaps():
     ]
     asr = _asr(
         [("안녕하세요", 0, 800), ("여러분", 800, 1400), ("좋아요", 3000, 3500)]
-    )  # the shout was not heard
+    )  # 전사에서 잡히지 않은 외침
     rows = [
         {"n": 1, "start_ms": 0, "end_ms": 1500, "ko": "", "flags": []},
         {"n": 2, "start_ms": 2000, "end_ms": 2400, "ko": "", "flags": []},

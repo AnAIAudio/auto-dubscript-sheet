@@ -1,4 +1,4 @@
-"""Brazilian Portuguese shows (2026-11-30): same pipeline, only the target language differs."""
+"""브라질 포르투갈어 작품도 같은 파이프라인에서 대상 언어만 바꿔 처리한다(2026-11-30)."""
 
 import json
 
@@ -58,17 +58,17 @@ def test_portuguese_rule_check(frozen_cards):
         assert codes("Vamos pegar o ônibus, cara!") == set()
         assert codes("Vamos apanhar o autocarro!") == {
             "forbidden"
-        }  # Portugal, not Brazil
+        }  # 브라질에서 쓰지 않는 포르투갈식 표현
         assert codes("Thank you, gente!") == {"untranslated"}
-        assert codes("¡Gracias!") == {"untranslated"}  # Spanish slipped through
-        assert codes("O senhor quer mais?") == {"usted"}  # formal → human check
+        assert codes("¡Gracias!") == {"untranslated"}  # 스페인어가 섞인 경우
+        assert codes("O senhor quer mais?") == {"usted"}  # 격식체는 사람이 확인한다.
         assert (
             codes("Oi", speaker="GARÇOM 1") == set()
             and codes("Oi", speaker="GUIA") == set()
         )
         assert codes("Oi", speaker="ATENDENTE") == {
             "bad_speaker"
-        }  # a role needs its number
+        }  # 역할 코드에는 번호가 필요하다.
         assert rules.valid_speaker("", "(Música de fundo)")
         assert not rules.valid_speaker("", "(Canción de fondo)")
         assert (

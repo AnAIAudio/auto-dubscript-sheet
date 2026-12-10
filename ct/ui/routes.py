@@ -1,7 +1,7 @@
-"""Local web screen for the pipeline:  docker compose up  →  http://127.0.0.1:8790
+"""파이프라인용 로컬 웹 화면. docker compose up으로 시작하고 http://127.0.0.1:8790에서 접속한다.
 
-One flow only: drop files → the engine (ct.pipeline.run) runs in the background → download + review.
-The screen never re-implements a pipeline step; it starts ct.pipeline.run and reads its log and outputs.
+파일을 올리면 ct.pipeline.run이 백그라운드에서 처리하고 화면에서 결과를 내려받아 검토한다. 웹 화면은 파이프라인 단계를 다시 구현하지 않고
+실행 로그와 결과물을 읽는다.
 """
 
 import io
@@ -55,11 +55,11 @@ STEPS = [
 app = FastAPI(title="auto-dubscript-sheet")
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 QUEUE, RUNNING, LOCK = [], {}, threading.Lock()
-# steps that can be switched off per episode (web_state.json key → ct.pipeline.run --no-xxx); on by default
+# 회차별로 끌 수 있는 단계. web_state.json의 키를 ct.pipeline.run의 --no-xxx 옵션으로 전달하며 기본값은 켜짐이다.
 OPTIONS = {"no_tcritic": "번역 비평", "no_fit": "길이 맞춤", "no_emotion": "감정 태그"}
 
 
-# ---------- helpers ----------
+# ---------- 공통 함수 ----------
 
 
 def episode_from(names):
@@ -89,7 +89,7 @@ def text_language(text):
 
 
 def sheet_language(path):
-    """Language of a sheet's text column: an English sheet is the template, a Spanish one is a draft translation."""
+    """시트의 대사 열에서 언어를 구분한다. 영어 시트는 템플릿, 스페인어 시트는 번역 초안이다."""
     from openpyxl import load_workbook
 
     try:
@@ -108,7 +108,7 @@ def sheet_language(path):
 
 
 def sheet_to_srt(sheet, target):
-    """Spanish draft sheet → SRT, so the translation step can use its lines as hints (its speakers are not used)."""
+    """스페인어 초안 시트를 SRT로 변환해 대사를 번역 참고 자료로 쓴다. 초안의 화자는 사용하지 않는다."""
     from openpyxl import load_workbook
 
     book = load_workbook(sheet, read_only=True)
@@ -153,7 +153,7 @@ def _slot(path):
 
 
 def replace_older(folder, saved):
-    """A newly added video/template/SRT replaces the older file in the same slot (SRT: same language)."""
+    """새로 추가한 영상·템플릿·SRT로 같은 종류의 기존 파일을 교체한다. SRT는 언어가 같아야 한다."""
     new_slots = {_slot(p) for p in saved}
     keep = {p.name for p in saved}
     for old in list(Path(folder).iterdir()):
@@ -162,7 +162,7 @@ def replace_older(folder, saved):
 
 
 def _peek(path):
-    """A little text of a .docx/.txt to tell a Korean script from other documents."""
+    """.docx나 .txt 앞부분을 읽어 한국어 대본과 다른 문서를 구별한다."""
     try:
         if path.suffix.lower() == ".docx":
             import zipfile
@@ -201,7 +201,7 @@ def classify(folder):
             r"[가-힣]", path.stem + _peek(path)
         ):
             found["ko_script"] = (
-                path  # Korean script (대본): Korean text + speaker per line, no times
+                path  # 한국어 대본에는 행마다 화자와 대사가 있고 시간 정보는 없다.
             )
         else:
             found["unknown"].append(path.name)
@@ -209,7 +209,7 @@ def classify(folder):
 
 
 def job_dir(slug, ep):
-    """Also makes <slug> the current show for the rest of this request (pipeline code reads show.current())."""
+    """이 요청의 나머지 처리에서 <slug>를 현재 작품으로 사용한다. 파이프라인은 show.current()로 읽는다."""
     try:
         show.use(slug)
     except KeyError as error:
@@ -263,7 +263,7 @@ def outputs(slug, ep):
     return sorted(p.name for p in out.glob("*.xlsx")) if out.is_dir() else []
 
 
-# ---------- runner ----------
+# ---------- 회차 실행 ----------
 
 
 def _run(slug, ep):
@@ -284,7 +284,7 @@ def _run(slug, ep):
     ]
     if (
         files["es_sheet"] and not files["es_srt"]
-    ):  # a Spanish draft sheet serves as the Spanish hint
+    ):  # 스페인어 초안 시트를 스페인어 참고 대사로 사용한다.
         files["es_srt"] = sheet_to_srt(
             files["es_sheet"], job / "es_draft_from_sheet.srt"
         )
@@ -300,15 +300,15 @@ def _run(slug, ep):
         args.append("--gemini")
     if state.get("no_briefing") or files.get(
         "ko_script"
-    ):  # the script already says who is who and what happens
+    ):  # 대본에 등장인물과 사건이 이미 적혀 있다.
         args.append("--no-briefing")
-    if state.get("no_emotion"):  # per episode: no emotion tags in front of the Spanish
+    if state.get("no_emotion"):  # 이 회차의 스페인어 대사 앞에 감정 태그를 붙이지 않는다.
         args.append("--no-emotion")
     for (
         key
     ) in (
         OPTIONS
-    ):  # per-episode switches on the episode page (e.g. usage nearly used up)
+    ):  # 회차 화면에서 선택한 단계별 옵션(예: 잔여 사용량이 적을 때)
         if state.get(key):
             args.append("--" + key.replace("_", "-"))
     dump(
@@ -326,8 +326,8 @@ def _run(slug, ep):
 
     with (job / ".run.lock").open(
         "a"
-    ) as probe:  # already running (e.g. a run left from a restart): leave it alone,
-        try:  # do not wipe its log or mark it failed
+    ) as probe:  # 서버 재시작 전에 시작한 회차 등이 이미 실행 중이면 그대로 둔다.
+        try:  # 진행 중인 로그를 지우거나 실패로 표시하지 않는다.
             fcntl.flock(probe, fcntl.LOCK_EX | fcntl.LOCK_NB)
             fcntl.flock(probe, fcntl.LOCK_UN)
         except BlockingIOError:
@@ -363,7 +363,7 @@ def _worker():
         RUNNING["job"] = item
         try:
             _run(slug, ep)
-        except Exception as error:  # keep the queue alive; show the reason on screen
+        except Exception as error:  # 대기열을 계속 처리하고 실패 사유는 화면에 표시한다.
             state = load(job_dir(slug, ep) / "web_state.json", {})
             dump(
                 job_dir(slug, ep) / "web_state.json",
@@ -373,7 +373,7 @@ def _worker():
 
 
 def _resume_jobs():
-    """Episodes queued or running when the server stopped go back in the queue (finished steps are cached)."""
+    """서버 중단 당시 대기 또는 실행 중이던 회차를 다시 대기열에 넣는다. 완료된 단계는 캐시를 사용한다."""
     for state in sorted(JOBS.glob("*/EP*/web_state.json")):
         if load(state, {}).get("status") in ("queued", "running"):
             QUEUE.append((state.parent.parent.name, int(state.parent.name[2:])))
@@ -383,7 +383,7 @@ _resume_jobs()
 threading.Thread(target=_worker, daemon=True).start()
 
 
-# ---------- API ----------
+# ---------- 웹 API ----------
 
 
 @app.get("/healthz")
@@ -393,7 +393,7 @@ def health():
 
 @app.get("/", response_class=HTMLResponse)
 def index():
-    # file times as version: after an update the browser loads the new script, never a cached old one
+    # 파일 수정 시각을 버전으로 사용해 업데이트 후 브라우저가 새 스크립트를 받게 한다.
     version = int(
         max((STATIC / name).stat().st_mtime for name in ("app.js", "style.css"))
     )
@@ -410,7 +410,7 @@ _status_cache = {}
 
 @app.get("/api/design")
 def design():
-    """설계 노트 화면: ct/ui/design_notes.json + the values the code uses right now (so the page never goes stale)."""
+    """ct/ui/design_notes.json과 현재 코드의 설정값을 합쳐 설계 노트 화면에 표시한다."""
     from ct.media import audio, sound_cues
     from ct.translation import emotion, fit
 
@@ -469,7 +469,7 @@ def status():
                     "stats": load(folder / "review_stats.json"),
                 }
             )
-    agents = []  # every show card the agent made or is making (left menu)
+    agents = []  # 에이전트가 만들었거나 작성 중인 모든 작품 카드(왼쪽 메뉴)
     for path in sorted(show.SHOWS.glob("*/agent/status.json")):
         slug, st = path.parent.parent.name, load(path, {})
         agents.append(
@@ -509,7 +509,7 @@ async def _store(files, folder):
 
 
 def _queue(slug, episode, gemini=False, options=None):
-    """Inputs are in jobs/<slug>/EPxx/inputs: check them and put the episode in the queue."""
+    """jobs/<slug>/EPxx/inputs에 있는 입력을 확인하고 회차를 대기열에 넣는다."""
     found = classify(job_dir(slug, episode) / "inputs")
     if not found["video"]:
         raise HTTPException(400, "영상 파일(mp4 등)이 필요해요.")
@@ -565,7 +565,7 @@ async def create_job(
 
 @app.post("/api/jobs/{slug}/{ep}/options")
 def set_options(slug: str, ep: int, body: dict):
-    """Switch steps off/on for this episode; used from the next run (다시 돌리기)."""
+    """이 회차의 단계를 켜거나 끈다. ‘다시 돌리기’ 등 다음 실행부터 적용한다."""
     folder = job_dir(slug, ep)
     if not folder.is_dir():
         raise HTTPException(404, "없는 회차예요.")
@@ -585,7 +585,7 @@ def rerun(slug: str, ep: int):
         if RUNNING.get("job") == (
             slug,
             ep,
-        ):  # pressed again while it runs: leave the running state alone
+        ):  # 실행 중 다시 눌러도 현재 실행 상태를 유지한다.
             return {"ok": True, "running": True}
         if (slug, ep) not in QUEUE:
             QUEUE.append((slug, ep))
@@ -647,7 +647,7 @@ def _codex_state(folder):
 
 
 def review_counts(folder):
-    """Current check-list size (after any apply), not the numbers in the first run's log."""
+    """수정 반영 이후의 현재 확인 목록 건수를 구한다. 최초 실행 로그의 건수와 다를 수 있다."""
     if not (folder / "final.json").is_file():
         return None
     corrected = {int(k) for k in load(folder / "corrections.json", {})}
@@ -769,7 +769,7 @@ def learning_state(slug: str, ep: int):
 
 @app.post("/api/jobs/{slug}/{ep}/learning/force")
 def learning_force(slug: str, ep: int):
-    """The test said 'worse', but the reviewer stands by the samples: save them anyway (remembered for re-applies)."""
+    """평가 점수가 떨어져도 검토자가 견본을 확신하면 저장한다. 다시 반영할 때도 이 선택을 유지한다."""
     dump(
         job_dir(slug, ep) / "learning_force.json",
         {"force": True, "at": time.strftime("%Y-%m-%d %H:%M")},
@@ -785,7 +785,7 @@ def style_apply(slug: str, ep: int, suggestion_id: str):
         raise HTTPException(400, str(error))
 
 
-# ---------- new show (agent) ----------
+# ---------- 새 작품 등록 에이전트 ----------
 
 
 def _draft_in_background(slug):
@@ -904,7 +904,7 @@ def show_state(slug: str):
         st["problems"] = agent.check_draft(st["draft"]["draft"])
     elif (
         profile
-    ):  # a show made before the agent: shown read-only (approving would rebuild its card)
+    ):  # 에이전트 도입 전에 만든 작품은 읽기 전용으로 표시한다. 승인 시 카드를 다시 작성하기 때문이다.
         st["title"] = profile.get("title", slug)
         st["profile_view"] = {
             "program": profile.get("program", ""),
@@ -927,8 +927,9 @@ def show_state(slug: str):
 
 
 def _live_card(slug, draft):
-    """An approved show is shown as it is NOW (profile.json + style.md, edits after approval included),
-    with the agent's sources and confidence kept for each person."""
+    """승인된 작품은 현재 profile.json과 style.md의 값으로 표시해 승인 이후 편집도 반영한다.
+    출연자마다 에이전트가 기록한 출처와 신뢰도는 유지한다.
+    """
     profile = load(show.SHOWS / slug / "profile.json", {})
     by_name = {c.get("name_ko"): c for c in draft.get("cast", [])}
     cast = []
@@ -965,14 +966,14 @@ def _live_card(slug, draft):
 async def show_episode(
     slug: str, files: list[UploadFile] = File(...), ep: str = Form("")
 ):
-    """First episode for a show being prepared: kept aside until the card is approved, then it starts by itself."""
+    """준비 중인 작품의 첫 회차를 보관했다가 카드가 승인되면 자동으로 시작한다."""
     if not agent.folders(slug)[2].is_dir():
         raise HTTPException(404, "없는 작품이에요.")
     names = [f.filename or "" for f in files]
     episode = int(ep) if ep.strip().isdigit() else episode_from(names) or 1
     if (
         show.SHOWS / slug / "profile.json"
-    ).is_file():  # already approved: same as the home screen
+    ).is_file():  # 이미 승인된 작품은 홈 화면과 같은 방식으로 처리한다.
         folder = job_dir(slug, episode) / "inputs"
         replace_older(folder, await _store(files, folder))
         return {**_queue(slug, episode), "waiting": False}
@@ -1000,7 +1001,7 @@ def approve_show(slug: str, body: dict):
     waiting = agent.folders(slug)[2] / "waiting_episode"
     if (
         waiting / "episode.json"
-    ).is_file():  # the episode put in before approval starts now
+    ).is_file():  # 승인 전에 등록해 둔 회차를 시작한다.
         episode = load(waiting / "episode.json")["ep"]
         target = job_dir(slug, episode) / "inputs"
         target.mkdir(parents=True, exist_ok=True)
@@ -1012,7 +1013,7 @@ def approve_show(slug: str, body: dict):
 
 
 def _resume_drafts():
-    """A drafting run cut off by a server restart continues on the next start (finished steps are cached)."""
+    """서버 재시작으로 중단된 카드 초안 작성을 이어서 실행한다. 완료된 단계는 캐시를 사용한다."""
     for status in show.SHOWS.glob("*/agent/status.json"):
         if load(status, {}).get("status") == "drafting":
             _draft_in_background(status.parent.parent.name)

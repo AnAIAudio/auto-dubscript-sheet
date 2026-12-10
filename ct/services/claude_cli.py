@@ -1,5 +1,5 @@
-"""Call Claude through the Claude Code CLI on the user's subscription, isolated: no tools (web search/read
-only when asked for research), no MCP, no settings, no session files. Adapted from the old app's review.invoke / claude_options.
+"""사용자의 구독 인증으로 Claude Code CLI를 격리 실행한다. 조사할 때만 웹 검색·읽기를 허용하고 MCP, 설정 파일, 세션 파일은 사용하지
+않는다. 기존 앱의 review.invoke와 claude_options를 바탕으로 했다.
 """
 
 import json
@@ -24,7 +24,7 @@ def auth_environment():
     token = keys.get("claude")
     if not token:
         raise keys.SecretError("AWS 시크릿에 CLAUDE_CODE_OAUTH_TOKEN이 없습니다.")
-    # Only the Claude CLI receives the subscription token.
+    # 구독 토큰은 Claude CLI 프로세스에만 전달한다.
     env = {
         k: os.environ[k]
         for k in (
@@ -62,8 +62,8 @@ def auth_status():
 
 
 def ask(prompt, schema, model="sonnet", tools=(), max_turns=None):
-    """Send one prompt, return the JSON object that matches `schema` plus run metadata.
-    tools: built-in tools Claude may use without asking (only WebSearch/WebFetch are accepted: research).
+    """프롬프트 하나를 보내 schema에 맞는 JSON 객체와 실행 메타데이터를 반환한다.
+    tools에는 조사용 WebSearch와 WebFetch만 허용하며, Claude가 별도 확인 없이 사용할 수 있다.
     """
     if set(tools) - {"WebSearch", "WebFetch"}:
         raise ValueError("웹 검색·읽기 도구만 허용해요.")
@@ -90,12 +90,12 @@ def ask(prompt, schema, model="sonnet", tools=(), max_turns=None):
         args += ["--model", model]
     if (
         max_turns
-    ):  # hard cap on back-and-forth (web research); the prompt sets a lower budget
+    ):  # 웹 조사 왕복 횟수의 상한. 프롬프트에서는 이보다 적은 호출을 요청한다.
         args += ["--max-turns", str(max_turns)]
     env = auth_environment()
     with (
         tempfile.TemporaryDirectory() as empty
-    ):  # nothing to read in the working directory
+    ):  # 작업 디렉토리에 읽을 파일을 두지 않는다.
         result = subprocess.run(
             args,
             cwd=empty,

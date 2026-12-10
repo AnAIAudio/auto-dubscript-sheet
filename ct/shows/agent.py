@@ -1,16 +1,14 @@
-"""New-show agent, part 1 · materials → show card draft → person approves → shows/<slug>/ is live.
+"""신규 작품 등록. 제공받은 자료와 웹 조사로 작품 카드 초안을 만들고, 사람이 승인하면 shows/<slug>/에 반영한다.
 
-    shows/<slug>/materials/   what the person gave: links.txt, notes.txt, files (xlsx/pdf/docx/txt/srt/html)
-    shows/<slug>/agent/       read.json (text per source, or why it could not be read), research.json (web findings),
-                              draft.json (Claude's draft)
-    shows/<slug>/profile.json + style.md + checks.json   written only on approval
+shows/<slug>/materials/에는 사용자의 links.txt, notes.txt와 xlsx/pdf/docx/txt/srt/html 파일이
+있다.
+shows/<slug>/agent/에는 자료별 본문 또는 읽기 실패 사유(read.json), 웹 조사 결과(research.json), Claude
+초안(draft.json)을 저장한다. profile.json, style.md, checks.json은 승인 후에만 작성한다.
 
-Order: 1 read the person's materials · 2 research the web for what they do not cover (three Claude researchers with
-web search, one subject each, every finding with its URL) · 2-2 cross-check the findings that decide codes, names and
-tú/usted on a second site · 3 draft. The person's materials win over the web; a conflict becomes a question.
-Every cast member and key fact carries where it came from; anything unsupported is asked, never guessed.
-Episodes of a show can only run after its card is approved.
-Speaker codes: variety → the person's own name; drama → the character's name (romanised, upper case).
+먼저 사용자 자료를 읽고 부족한 정보는 Claude 조사 작업 세 개로 주제를 나눠 검색한다. 각 사실에 출처 URL을 붙이고 코드·이름·tú/usted
+선택에 영향을 주는 내용은 독립된 두 번째 사이트에서 교차 확인한 뒤 초안을 작성한다. 사용자 자료를 우선하며 출처가 충돌하거나 근거가 없으면 질문으로
+남긴다. 출연자와 주요 사실에는 각각 출처를 기록한다.
+카드를 승인해야 회차를 실행할 수 있다. 예능은 출연자 이름, 드라마는 배역 이름을 로마자 대문자 화자 코드로 사용한다.
 """
 
 import hashlib
@@ -26,16 +24,16 @@ from ct.services import claude_cli
 from ct.shows.show import SHOWS
 from ct.translation import lang
 
-MAX_SOURCE_CHARS = 60_000  # per source
+MAX_SOURCE_CHARS = 60_000  # 자료 한 건당 한도
 MAX_TOTAL_CHARS = 240_000
 USER_AGENT = "Mozilla/5.0 (compatible; dubbing-sheet-tool/1.0)"
 TEXT_EXT = {".txt", ".md", ".srt", ".csv", ".tsv"}
-MODEL = "opus"  # once per show, accuracy matters more than speed
+MODEL = "opus"  # 작품당 한 번 실행하므로 속도보다 정확도를 우선한다.
 RESEARCH_MODEL = "sonnet"
-RESEARCH_MAX_TURNS = 40  # hard cap per researcher / checker (was 58-77); the prompt asks for at most 28 tool calls
-RESEARCH_BUDGET = 28  # many searches; sonnet is quick and reliable with sources
-PROMPT_VERSION = 6  # draft prompt
-RESEARCH_VERSION = 5  # research + cross-check prompts (own cache, so a draft change does not redo the web)
+RESEARCH_MAX_TURNS = 40  # 조사·교차 검증 작업별 상한(종전 58~77회). 프롬프트는 도구 호출을 최대 28회로 요청한다.
+RESEARCH_BUDGET = 28  # 검색이 많아 빠르고 출처 처리에 안정적인 Sonnet을 사용한다.
+PROMPT_VERSION = 6  # 초안 작성 프롬프트
+RESEARCH_VERSION = 5  # 조사·검증 프롬프트는 별도로 캐시해 초안이 바뀌어도 웹 검색을 반복하지 않는다.
 
 
 class MaterialError(RuntimeError):
@@ -52,7 +50,7 @@ def folders(slug):
     return base, base / "materials", base / "agent"
 
 
-# ---------- reading materials ----------
+# ---------- 자료 읽기 ----------
 
 
 def _html_text(content):
@@ -118,7 +116,7 @@ def read_file(path):
 
 
 def read_materials(slug, session=requests):
-    """Read every material once (cached by name + size + mtime / URL). Returns the list for the screen and the prompt."""
+    """자료를 한 번씩 읽어 화면과 프롬프트에 쓸 목록을 반환한다. 파일명·크기·수정 시각 또는 URL로 캐시한다."""
     _, materials, agent = folders(slug)
     cache = load(agent / "read.json", {})
     sources = []
@@ -159,7 +157,7 @@ def read_materials(slug, session=requests):
                 }
             except MaterialError as error:
                 hit = {"ok": False, "error": str(error)}
-            except Exception as error:  # a broken file must not stop the others
+            except Exception as error:  # 한 파일을 읽지 못해도 나머지 자료는 계속 읽는다.
                 hit = {"ok": False, "error": f"읽기 실패 ({type(error).__name__})"}
             cache[key] = hit
         out.append({"id": f"S{len(out) + 1}", "kind": kind, "name": name, **hit})
@@ -167,12 +165,12 @@ def read_materials(slug, session=requests):
     return out
 
 
-# ---------- web research (split workers, then cross-check) ----------
+# ---------- 주제별 웹 조사와 교차 검증 ----------
 #
-# Three narrow researchers run side by side, each on one subject, so none runs out of searches on the cast and skips
-# the rest: people & relations · official spellings & titles · format & recurring terms. Then a checker looks at the
-# findings that decide speaker codes, names and tú/usted: is the fact on a second, independent site? A fact found on
-# one site only stays "확인 못함"; two sites saying different things become "다름". The draft turns both into questions.
+# 출연자 검색에 횟수를 모두 쓰지 않도록 세 작업이 주제를 나눠 동시에 조사한다.
+# 인물·관계, 공식 표기·제목, 형식·반복 용어를 조사한 후 검증 작업이
+# 화자 코드·이름·tú/usted를 정하는 사실을 독립된 두 번째 사이트에서도 확인한다.
+# 출처가 하나뿐이면 ‘확인 못함’, 두 출처가 충돌하면 ‘다름’으로 표시하고 둘 다 초안의 질문으로 남긴다.
 
 RESEARCH_SCHEMA = {
     "type": "object",
@@ -296,12 +294,12 @@ CHECK_PROMPT = """너는 한국 프로그램 더빙팀의 사실 확인 담당�
 {others}
 """
 
-CHECK_MAX = 36  # facts sent to the checker (lowest confidence first)
+CHECK_MAX = 36  # 신뢰도가 낮은 사실부터 교차 검증에 보낸다.
 CHECK_BATCH = 18
 TRUSTED_KINDS = {
     "공식",
     "방송사·OTT",
-}  # an official page with high confidence needs no second site
+}  # 신뢰도 높은 공식 페이지라면 두 번째 출처를 요구하지 않는다.
 
 
 def domain(url):
@@ -330,7 +328,7 @@ def _cached_ask(agent, name, prompt, schema, ask, tools):
 
 
 def _to_check(findings):
-    """Findings that decide codes, names or tú/usted (people + names workers), weakest first."""
+    """인물·이름 조사에서 코드, 이름, tú/usted 선택에 영향을 주는 사실을 신뢰도가 낮은 순서로 정렬한다."""
     rank = {"낮음": 0, "보통": 1, "높음": 2}
     out = [
         f
@@ -342,8 +340,9 @@ def _to_check(findings):
 
 
 def cross_check(findings, title, agent, ask, log=print):
-    """Adds f["check"] = {status, url, note_ko} to each finding. Pure bookkeeping on top of the checker's answers:
-    "확인" only counts when the second URL is on another site than the first."""
+    """각 조사 결과에 f["check"] = {status, url, note_ko}를 추가한다.
+    검증 답변의 두 번째 URL이 첫 출처와 다른 사이트일 때만 ‘확인’으로 인정한다.
+    """
     for f in findings:
         if f["source_kind"] in TRUSTED_KINDS and f["confidence"] == "높음":
             f["check"] = {"status": "공식", "url": "", "note_ko": ""}
@@ -418,8 +417,9 @@ def research(
     progress=lambda name, info: None,
     language=None,
 ):
-    """Web findings for what the person's materials leave open, cross-checked. Each worker and check is cached on its
-    own, so a retry after a limit only redoes what did not finish."""
+    """사용자 자료로 알 수 없는 내용을 웹에서 조사하고 교차 확인한다.
+    작업별로 결과를 캐시해 사용 한도에 걸린 뒤 재시도할 때는 미완료 작업만 반복한다.
+    """
     _, _, agent = folders(slug)
     known = (
         "\n".join(f"- {s['name']}: {s['text'][:1500]}" for s in sources if s["ok"])
@@ -431,14 +431,14 @@ def research(
         .replace("{kind}", kind_hint or "종류 모름")
         .replace("{known}", known[:12000])
     )
-    note = lang.adapt("", language)  # the output-language note ("" for Spanish)
+    note = lang.adapt("", language)  # 출력 언어 안내 문구(스페인어이면 빈 문자열)
     rules = RESEARCH_RULES.replace("{budget}", str(RESEARCH_BUDGET))
     prompts = {
         name: head + lang.swap(body, language) + rules + note
         for name, (_, body) in WORKERS.items()
     }
-    # The key leaves out the person's materials: answering the agent's questions (notes.txt) must not redo the whole
-    # web research, only the card draft (which reads the answers directly). A new title, kind or prompt redoes it.
+    # 캐시 키에서 사용자 자료를 제외한다. notes.txt에 질문 답변을 추가하면 답변을 직접 읽는 초안만 갱신한다.
+    # 제목·작품 종류·조사 프롬프트가 바뀔 때는 웹 조사를 다시 한다.
     key = hashlib.sha256(
         f"{RESEARCH_VERSION}|{RESEARCH_MODEL}|{CHECK_PROMPT}|{title}|{kind_hint}|{language}|"
         f"{WORKERS}|{RESEARCH_RULES}".encode()
@@ -447,7 +447,7 @@ def research(
     if cached and cached.get("key") == key:
         for name, info in cached.get(
             "workers", {}
-        ).items():  # the screen shows the stored result, not an old failure
+        ).items():  # 화면에는 이전 오류 대신 저장된 결과를 표시한다.
             progress(
                 name,
                 {
@@ -498,7 +498,7 @@ def research(
                 )
             except (
                 Exception
-            ) as error:  # one worker failing (limit, timeout) must not lose the others
+            ) as error:  # 작업 하나가 한도 초과나 시간 초과로 실패해도 다른 결과는 보존한다.
                 errors[name] = str(error)[:300]
                 progress(name, {"label": WORKERS[name][0], "state": "failed"})
     if not done:
@@ -527,7 +527,7 @@ def research(
         check = cross_check(findings, title, agent, ask, log)
     except (
         Exception
-    ) as error:  # no check is better than no card: everything stays unconfirmed
+    ) as error:  # 검증에 실패해도 카드 초안은 만들고 모든 항목을 미확인 상태로 둔다.
         check = {"error": str(error)[:300]}
         for f in findings:
             f.setdefault(
@@ -556,7 +556,7 @@ CHECK_LABEL = {
 
 
 def research_material(found):
-    """Web findings as one material block for the draft (ids W1, W2… so the screen can link them)."""
+    """초안에 넣을 웹 조사 결과를 자료 블록 하나로 만든다. W1, W2 등의 ID로 화면에서 출처를 연결한다."""
     lines = []
     for i, f in enumerate(found["findings"], 1):
         check = f.get("check") or {}
@@ -572,7 +572,7 @@ def research_material(found):
     return "\n".join(lines)
 
 
-# ---------- drafting the show card ----------
+# ---------- 작품 카드 초안 작성 ----------
 
 
 def _schema():
@@ -725,7 +725,7 @@ def draft(slug, title, kind_hint, ask=claude_cli.ask, log=print, web=True):
     def stage(name):
         dump(status, {**load(status, {}), "stage": name})
 
-    def progress(name, info):  # the screen shows each researcher live
+    def progress(name, info):  # 화면에 각 조사 작업의 진행 상태를 실시간으로 표시한다.
         current = load(status, {})
         dump(status, {**current, "workers": {**current.get("workers", {}), name: info}})
 
@@ -801,11 +801,11 @@ NOT_CODES = {
     "IA",
     "OTT",
     "TV",
-}  # upper-case words in non_cast_es that are not codes
+}  # non_cast_es에서 화자 코드가 아닌 대문자 단어
 
 
 def _language(slug):
-    """The dubbing language chosen when the show was created (agent/status.json); Spanish if none."""
+    """작품을 만들 때 agent/status.json에 저장한 더빙 언어를 반환한다. 지정하지 않았으면 스페인어다."""
     return lang.code(
         load(folders(slug)[2] / "status.json", {}).get("lang") or lang.DEFAULT
     )
@@ -817,15 +817,15 @@ _ENDINGS = re.compile(
 
 
 def _core(alias):
-    """The name inside a call-name: "성주 씨" → 성주, "희철아" → 희철, "강준 대원" → 강준."""
+    """호칭에서 이름을 추출한다. ‘성주 씨’는 ‘성주’, ‘희철아’는 ‘희철’, ‘강준 대원’은 ‘강준’이다."""
     a = _ENDINGS.sub("", alias.strip())
-    if len(a) >= 2 and a[-1] in "아야이":  # vocative ending (동현아, 준이, 훈이)
+    if len(a) >= 2 and a[-1] in "아야이":  # 이름을 부를 때 붙는 어미(동현아, 준이, 훈이)
         a = a[:-1]
     return a
 
 
 def _too_close(a, b):
-    """Name tags could be mixed up: the same name, one name inside the other (한별 / 별), or long names one letter apart."""
+    """같은 이름이나 일부가 겹치는 이름(한별·별), 한 글자만 다른 긴 이름처럼 혼동할 수 있는 이름표를 찾는다."""
     import difflib
 
     if a == b or a in b or b in a:
@@ -834,7 +834,7 @@ def _too_close(a, b):
 
 
 def check_draft(d):
-    """Problems a person must fix before approving (shown on the screen)."""
+    """승인 전에 사람이 수정해야 할 문제를 찾아 화면에 표시한다."""
     problems = []
     codes = [c["code"].strip() for c in d["cast"]]
     if not codes:
@@ -863,7 +863,7 @@ def check_draft(d):
             problems.append(
                 f"출연자 외 화자 '{word}': 역할 코드에는 번호를 붙여 주세요 ({word} 1)."
             )
-    # compare the names themselves, not their endings: "성주 씨" and "성회 씨" share only " 씨"
+    # 호칭 어미를 빼고 이름 자체를 비교한다. ‘성주 씨’와 ‘성회 씨’는 ‘ 씨’만 같다.
     named = list(
         dict.fromkeys(
             (c["code"], _core(a), a.strip())
@@ -889,7 +889,7 @@ def check_draft(d):
 
 
 def approve(slug, d):
-    """Write the live show card from the (possibly edited) draft."""
+    """필요한 수정을 마친 초안으로 실제 사용할 작품 카드를 저장한다."""
     problems = check_draft(d)
     if problems:
         raise ValueError(" / ".join(problems))
@@ -964,7 +964,7 @@ def state(slug):
 
 
 def pending():
-    """Shows that have materials but no approved card yet."""
+    """자료는 있지만 승인된 카드가 아직 없는 작품을 찾는다."""
     return sorted(
         p.parent.parent.name
         for p in SHOWS.glob("*/agent/status.json")

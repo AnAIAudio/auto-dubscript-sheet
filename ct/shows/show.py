@@ -1,13 +1,13 @@
-"""Show profiles: everything that differs between programmes lives in shows/<slug>/.
+"""작품별 설정은 shows/<slug>/에서 관리한다.
 
-    shows/<slug>/profile.json   cast (code, names, caption aliases), roles, prompt texts, output name
-    shows/<slug>/style.md       translation style guide (the show part; rules/common_style.md is shared)
-    shows/<slug>/checks.json    forbidden words, spellings (merged over rules/common_checks.json)
-    shows/<slug>/voices/        voice bank, samples, exam lines, thresholds — never shared between shows
-    jobs/<slug>/EPxx/           episodes of that show
+profile.json에는 출연자 코드·이름·자막 별칭, 역할, 프롬프트 문구, 출력 파일명이 있다.
+style.md에는 rules/common_style.md에 더할 작품별 번역 지침이 있다.
+checks.json에는 rules/common_checks.json에 우선하는 금칙어와 표기가 있다.
+voices/에는 작품별 음성 자료, 견본, 평가 행, 판정 임계값이 있다. 작품 간에 공유하지 않는다.
+jobs/<slug>/EPxx/에는 해당 작품의 회차를 저장한다.
 
-The pipeline asks show.current() at call time. ct.pipeline.run sets it for the whole process from --show (so its
-worker threads see it too); the web server sets it per request (a ContextVar, so two requests never mix).
+파이프라인은 호출 시점에 show.current()로 작품을 확인한다. ct.pipeline.run은 --show를 프로세스 전체에 설정해 작업 스레드와
+공유한다. 웹 서버는 ContextVar로 요청별 작품을 분리한다.
 """
 
 import json
@@ -21,10 +21,10 @@ from ct.translation import lang as _lang
 SHOWS = ROOT / "shows"
 RULES = ROOT / "rules"
 DEFAULT = "sample-show"
-_current = ContextVar("show", default=None)  # per request (web)
+_current = ContextVar("show", default=None)  # 웹 요청별 작품
 _process = {
     "slug": DEFAULT
-}  # per process (ct.pipeline.run); also seen by worker threads
+}  # ct.pipeline.run 프로세스와 그 작업 스레드가 공유하는 작품
 
 
 class Show:
@@ -33,19 +33,19 @@ class Show:
         self.dir = SHOWS / slug
         self.profile = json.loads((self.dir / "profile.json").read_text("utf-8"))
 
-    # cast
+    # 출연자
     @property
     def cast(self):
         return tuple(c["code"] for c in self.profile["cast"])
 
     @property
     def old_codes(self):
-        """Codes renamed earlier (MJ → M.J): episodes made before the rename keep them, so checks accept them."""
+        """이미 변경한 화자 코드(예: MJ → M.J). 이전 회차를 검수할 수 있도록 예전 코드도 허용한다."""
         return self.profile.get("old_codes", {})
 
     @property
     def known(self):
-        """Current cast codes + old ones (for checking finished episodes, never for new speaker choices)."""
+        """현재 코드와 과거 코드를 반환한다. 과거 코드는 완료된 회차 검수에만 쓰고 새 화자를 선택할 때는 쓰지 않는다."""
         return self.cast + tuple(c for c in self.old_codes if c not in self.cast)
 
     @property
@@ -54,7 +54,7 @@ class Show:
 
     @property
     def aliases(self):
-        """Names a caption or line may use for each member: the Korean name first, then nicknames."""
+        """자막이나 대사에서 부르는 출연자별 이름을 한국어 이름, 별칭 순으로 반환한다."""
         return {
             c["code"]: list(
                 dict.fromkeys(
@@ -66,7 +66,7 @@ class Show:
 
     @property
     def roles(self):
-        """Caption words for people outside the cast → role code (직원 → STAFF)."""
+        """고정 출연자가 아닌 사람의 자막 이름을 역할 코드에 대응시킨다(직원 → STAFF)."""
         return self.profile.get("caption_roles", {})
 
     @property
@@ -75,10 +75,10 @@ class Show:
 
     @property
     def lang(self):
-        """Dubbing language: "es-MX" (default, the original) or "pt-BR"."""
+        """더빙 언어. 기본값은 es-MX이고 pt-BR도 지원한다."""
         return _lang.code(self.profile.get("lang") or _lang.DEFAULT)
 
-    # places
+    # 경로
     @property
     def voices(self):
         return self.dir / "voices"
@@ -95,7 +95,7 @@ class Show:
         return self.dir / "style.md"
 
     def style(self):
-        """Shared rules of the show's language + this show's guide (what the translation prompt reads)."""
+        """번역 프롬프트가 읽는 언어별 공통 규칙과 작품별 지침을 합친다."""
         common = (_lang.rules_dir(self.lang) / "common_style.md").read_text("utf-8")
         own = self.style_path.read_text("utf-8") if self.style_path.is_file() else ""
         return common.rstrip() + "\n\n" + own
@@ -117,7 +117,7 @@ class Show:
         merged["guide_code"] = self.guide_code
         return merged
 
-    # texts
+    # 문구
     def text(self, key, default=""):
         return self.profile.get(key, default)
 
@@ -139,7 +139,7 @@ def get(slug):
     path = SHOWS / slug / "profile.json"
     if not path.is_file():
         raise KeyError(f"작품 '{slug}'이(가) 없어요 (shows/{slug}/profile.json).")
-    return _load(slug, path.stat().st_mtime)  # a changed profile is re-read
+    return _load(slug, path.stat().st_mtime)  # 프로필이 변경되면 다시 읽는다.
 
 
 def current():
@@ -147,17 +147,17 @@ def current():
 
 
 def use(slug, process=False):
-    """process=True (ct.pipeline.run): the whole process works on this show, worker threads included.
-    Otherwise (web request): only this request's context; threads it starts must use contextvars.copy_context().
+    """process=True이면 작업 스레드를 포함한 ct.pipeline.run 프로세스 전체에 작품을 설정한다.
+    웹에서는 현재 요청에만 적용한다. 요청에서 시작한 스레드에는 contextvars.copy_context()로 문맥을 전달해야 한다.
     """
-    get(slug)  # fail early on an unknown show
+    get(slug)  # 등록되지 않은 작품은 즉시 오류를 낸다.
     if process:
         _process["slug"] = slug
     return _current.set(slug)
 
 
 def of_job(job):
-    """jobs/<slug>/EPxx → <slug>."""
+    """jobs/<slug>/EPxx 경로에서 작품 식별자 <slug>를 구한다."""
     return Path(job).resolve().parent.name
 
 
@@ -169,7 +169,7 @@ def all_slugs():
     return sorted(p.parent.name for p in SHOWS.glob("*/profile.json"))
 
 
-# short forms used across the pipeline
+# 파이프라인 전반에서 쓰는 짧은 호출 이름
 def cast():
     return current().cast
 

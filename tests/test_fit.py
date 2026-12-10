@@ -3,7 +3,7 @@ import json
 from ct.review import review_list
 from ct.translation import fit
 
-LONG = "Bueno, entonces vamos a ir todos juntos."  # 40 chars
+LONG = "Bueno, entonces vamos a ir todos juntos."  # 40자
 
 
 def row(n, es):
@@ -51,7 +51,7 @@ def fake_ask(calls):
                 for line in prompt.splitlines()
                 if line.startswith('{"n"')
             ]
-            assert sent == [1, 2]  # only lines that really fit get the meaning check
+            assert sent == [1, 2]  # 길이 조건을 실제로 충족한 대사만 의미를 검증한다.
             return {
                 "verdicts": [
                     {"n": 1, "same": True, "reason_ko": "같음"},
@@ -76,7 +76,7 @@ def test_candidates_leave_too_short_slots_to_a_person(temp_show):
     assert [r["n"] for r, _ in fixable] == [1, 2, 3, 4] and [
         r["n"] for r, _ in slot
     ] == [5]
-    assert fixable[0][1] == 25  # shortened to the rule limit, not lower
+    assert fixable[0][1] == 25  # 규칙의 한도에 맞을 만큼만 줄인다.
 
 
 def test_only_checked_lines_that_fit_are_kept(temp_show, tmp_path):
@@ -93,7 +93,7 @@ def test_only_checked_lines_that_fit_are_kept(temp_show, tmp_path):
     )
     assert (
         by[2]["es"] == LONG + " " and "shortened" not in by[2]["flags"]
-    )  # meaning check said no
+    )  # 의미 검증에서 탈락한 경우
     assert (
         by[3]["es"] == LONG + "  "
         and by[4]["es"] == LONG + "   "
@@ -109,6 +109,6 @@ def test_only_checked_lines_that_fit_are_kept(temp_show, tmp_path):
     )
     assert len(calls) == 2
     fit.run(tmp_path, episode()[0], template, ask=fake_ask(calls), log=lambda m: None)
-    assert len(calls) == 2  # second run from the cache
+    assert len(calls) == 2  # 두 번째 실행은 캐시를 사용한다.
     item = [i for i in review_list.build(out, template, []) if i["n"] == 1][0]
     assert item["priority"] == 3 and LONG in json.dumps(item, ensure_ascii=False)

@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="44 -45.5 540 540" role="img" aria-label="AnAI">
-  <!-- AnAI mark, redrawn from the public logo (KOCCA WelCon AnAI page): same shapes, colours measured from it -->
+  <!-- 한국콘텐츠진흥원 웰콘의 AnAI 공개 로고를 참고해 같은 도형과 원본에서 추출한 색으로 다시 그린 마크 -->
   <defs>
     <linearGradient id="g" gradientUnits="userSpaceOnUse" x1="44" y1="-45.5" x2="584" y2="494.5">
       <stop offset="0" stop-color="#FF7EC8"/><stop offset=".55" stop-color="#FF76BB"/><stop offset="1" stop-color="#FF4E5E"/>

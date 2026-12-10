@@ -1,12 +1,12 @@
-"""Review screen backend: save a person's corrections, rebuild the delivery file, and learn from them.
+"""검토 화면에서 입력한 수정 사항을 저장하고 납품 파일을 다시 만든 뒤 검토 결과를 학습한다.
 
-corrections.json  {n: {"speaker": str|None, "es": str|None, "action": "confirm"|"change", "sample": bool, "at": ts}}
-                  sample = the reviewer is certain of the speaker → this line teaches the voice bank
-Applying them:
-  final rows <- corrections → rule check → delivery workbook + check list rebuilt
-  learning.run      <- learning check: filter, test before/after, save only if not worse, re-tune thresholds
-  style_learning    <- Claude proposes style rules from text edits; a person applies them
-  review_stats.json  <- how often the tool's speaker was kept (accuracy measured on real work)
+corrections.json 형식은 {n: {"speaker": str|None, "es": str|None, "action":
+"confirm"|"change", "sample": bool, "at": ts}}이다. sample은 검토자가 화자를 확신해 음성 견본으로 사용하는
+행이다.
+수정 사항을 최종 행에 반영하고 규칙을 검사한 후 납품 시트와 확인 목록을 다시 만든다.
+learning.run에서 견본을 선별하고 학습 전후를 비교해 성능이 떨어지지 않으면 저장하고 임계값을 조정한다.
+style_learning에서는 Claude가 대사 수정으로부터 말투 규칙을 제안하고 사람이 적용한다.
+review_stats.json에는 도구가 선택한 화자를 유지한 비율을 기록해 실작업 정확도를 확인한다.
 """
 
 import time
@@ -116,8 +116,8 @@ def apply(job, episode):
     rows = current_rows(st)
     issues, rsum = rules.check(rows, st["template_rows"])
     if rsum["errors"]:
-        # same one automatic Claude pass as the pipeline (e.g. a word left in Turkish after a new rule); the fixes are
-        # kept (final.json, or the person's own text in corrections.json) and listed as priority 1 with the old text
+        # 파이프라인과 동일하게 Claude로 한 번 자동 수정한다(예: 새 규칙 적용 뒤 남은 튀르키예어 단어).
+        # 수정본은 final.json에, 사람이 편집한 대사는 corrections.json에 보존하고 이전 대사와 함께 우선순위 1로 표시한다.
         try:
             rows, fixed = translate.fix(job, rows, issues, log=lambda m: None)
         except RuntimeError:
@@ -143,7 +143,7 @@ def apply(job, episode):
             issues, rsum = rules.check(rows, st["template_rows"])
     dump(
         job / "rules_report.json", {"summary": rsum, "issues": issues}
-    )  # the review screen reads this too
+    )  # 검토 화면에서도 이 결과를 읽는다.
     result = {"rules": rsum, "corrections": len(st["corrections"])}
     if rsum["errors"]:
         result["error"] = (
@@ -154,11 +154,11 @@ def apply(job, episode):
         )
         return result
     template = Path(st["final"]["template"])
-    if not template.is_absolute():  # older runs stored it relative to the tool folder
+    if not template.is_absolute():  # 이전 실행에서는 도구 폴더 기준의 상대 경로를 저장했다.
         template = ROOT / template
     if (
         not template.is_file()
-    ):  # An episode copied from a host still has the old absolute path.
+    ):  # 호스트에서 복사한 회차에는 예전 절대 경로가 남아 있다.
         if st["final"].get("generated_template"):
             template = Path(job) / "template_generated.xlsx"
         else:
@@ -209,7 +209,7 @@ def apply(job, episode):
         style = style_learning.suggest(job)
     except (
         RuntimeError
-    ) as error:  # Claude limit or CLI missing: the rest of the apply still counts
+    ) as error:  # Claude 사용 한도에 도달하거나 CLI가 없어도 나머지 수정 사항은 반영한다.
         style = {"status": "error", "error": str(error)[:300], "suggestions": []}
     result.update(
         file=target.name,

@@ -1,15 +1,12 @@
-"""Step 5-1 · read the burned-in captions: Korean variety shows often write the speaker's name before a
-line ("토토킹 ⟋ 이거 일단 먼저 할까요?", "직원 ⟋ 1에서 10까지…"). When that name is there it is the
-editor's own label, so it is the most reliable speaker signal the tool has.
+"""5-1단계. 영상에 입혀진 자막에서 화자를 식별한다. 예능 자막의 “토토킹 ⟋ 이거 일단 먼저 할까요?”처럼 편집자가 대사 앞에 붙인 이름표는 가장 신뢰도
+높은 화자 단서다.
 
-For every line: two frames (just after the line starts, and its middle), the caption band cropped at full
-resolution, read with Tesseract (Korean and English, inside the container). A name tag counts only when the caption
-text after it looks like this line's own words (so a tag left on screen from the previous line is ignored).
+각 대사의 시작 직후와 중간에서 프레임을 하나씩 뽑아 원본 해상도로 자막 영역을 자르고, 컨테이너의 Tesseract로 한글과 영어를 읽는다. 이름 뒤의
+문구가 현재 대사와 비슷할 때만 이름표를 인정해 이전 대사의 잔상을 거른다.
 
-Many shows also give each cast member their own caption colour. The colour → person map is learned per
-episode from the name-tagged lines (no setup per show), then used on lines that only have a coloured caption.
-
-Output captions.json {n: {"code": cast code or role, "how": "tag"|"color", "name"/"color_score": …, "text": caption}}.
+회차별로 이름표가 있는 자막에서 출연자별 색을 학습한 뒤 이름 없이 색만 있는 자막에 적용한다.
+출력 형식은 captions.json의 {n: {"code": 출연자 코드 또는 역할, "how": "tag" 또는 "color", "name" 또는
+"color_score": …, "text": 자막}}이다.
 """
 
 import colorsys
@@ -31,31 +28,31 @@ from ct.shows import show
 VERSION = 3
 HUE_BINS = 12
 MIN_TAGGED_PER_PERSON = (
-    5  # colour learning needs this many name-tagged lines per person
+    5  # 출연자별 자막 색을 학습하는 데 필요한 최소 이름표 수
 )
 COLOR_SIM, COLOR_MARGIN = 0.85, 0.2
 MIN_CONSISTENCY = (
-    0.8  # a person's tagged captions must share one colour (test episode: 0.86–0.97)
+    0.8  # 같은 사람의 이름표 자막은 색이 일관되어야 한다. 시험 회차에서는 유사도가 0.86~0.97이었다.
 )
-BAND = 0.34  # bottom part of the frame holding captions
-MIN_MATCH = 0.34  # caption words vs. this line's transcript
+BAND = 0.34  # 자막이 있는 프레임 하단의 비율
+MIN_MATCH = 0.34  # 자막 문구와 현재 대사 전사문의 일치도 기준
 WORKERS = max(1, int(os.environ.get("OMP_NUM_THREADS", "2")))
 
-# cast names as they appear in captions come from the show profile (aliases); matching is fuzzy for OCR slips
+# 작품 프로필의 별칭을 자막 이름과 비교한다. OCR 오독을 고려해 근사 일치를 허용한다.
 SEPARATOR = re.compile(r"^\s*([가-힣A-Za-z]{1,6})\s*[/⟋⁄∕~ㅈ↗·•×✕\\|>:]\s*(.*)$")
 
 
-MARGIN = 0.15  # a misread tag must be clearly closer to one person than to any other
+MARGIN = 0.15  # 오독된 이름표는 다른 후보보다 한 사람에게 뚜렷하게 가까워야 한다.
 
 
 def identify(name):
-    """Caption name → cast code / role, or None."""
+    """자막 이름에 해당하는 출연자 코드나 역할을 반환한다. 식별할 수 없으면 None이다."""
     name = name.strip()
     aliases = show.current().aliases
     exact = {code for code, names in aliases.items() if name in names}
     if len(exact) == 1:
         return exact.pop()
-    if exact:  # the same word is an alias of two people
+    if exact:  # 같은 별칭을 두 사람이 사용한다.
         return None
     scores = sorted(
         (
@@ -79,7 +76,7 @@ def identify(name):
     ):
         return scores[0][
             1
-        ]  # clearly closest to one person (한벌이 vs 한별이 0.67 / 별이 0.8: too close → none)
+        ]  # 한 사람과 뚜렷하게 가까워야 한다. ‘한벌이’가 ‘한별이’와 0.67, ‘별이’와 0.8이면 구별하기 어렵다.
     if scores and scores[0][0] >= 0.75:
         return None
     for word, role in show.current().roles.items():
@@ -100,13 +97,13 @@ def similarity(a, b):
 
 
 def parse(lines, ko):
-    """lines: OCR lines of one frame (bottom band). Returns the best name-tag reading for this line, or None."""
+    """한 프레임의 하단 OCR 행에서 현재 대사에 가장 잘 맞는 이름표를 찾는다. 없으면 None을 반환한다."""
     best = None
-    ordered = sorted(lines, key=lambda line: -line["box"][1])  # top to bottom
+    ordered = sorted(lines, key=lambda line: -line["box"][1])  # 위에서 아래 순서
     for i, line in enumerate(ordered):
         m = SEPARATOR.match(line["text"])
         if not m:
-            # OCR sometimes glues the tag to the text without a separator: "김민준ㅈ…" / "토토킹" alone on a line
+            # OCR이 구분자 없이 이름과 대사를 붙여 읽거나(“김민준ㅈ…”) 이름만 한 줄에 놓기도 한다(“토토킹”).
             for code, names in show.current().aliases.items():
                 for alias in names[:1]:
                     if line["text"].startswith(alias[:-1]) and len(alias) >= 3:
@@ -171,7 +168,7 @@ def _frames(video, rows, folder):
 
 
 def _ocr_image(path):
-    """Convert Tesseract word boxes to text lines with bottom-left, normalized coordinates."""
+    """Tesseract의 단어 상자를 줄로 묶고 좌하단이 원점인 정규화 좌표로 바꾼다."""
     data = subprocess.run(
         ["tesseract", str(path), "stdout", "-l", "kor+eng", "--psm", "6", "tsv"],
         capture_output=True,
@@ -246,7 +243,7 @@ def _pixels(path):
 
 
 def hue_histogram(image, box):
-    """Hue histogram of the coloured (saturated, bright) pixels of one caption line; None if it is white/plain."""
+    """자막 한 줄에서 채도가 높고 밝은 픽셀의 색상 히스토그램을 구한다. 흰색 등 무채색 자막이면 None이다."""
     h, w, _ = image.shape
     x, y, bw, bh = box
     part = image[
@@ -266,7 +263,7 @@ def hue_histogram(image, box):
 
 
 def speech_caption(lines, ko):
-    """The OCR line that carries this line's own words (not a title or a comment), or None."""
+    """제목이나 설명 자막을 제외하고 현재 대사가 적힌 OCR 행을 찾는다. 없으면 None이다."""
     best = None
     for line in lines:
         text = SEPARATOR.sub(r"\2", line["text"])
@@ -279,7 +276,7 @@ def speech_caption(lines, ko):
 
 
 def learn_colors(hists, tagged):
-    """Mean caption colour per cast member from name-tagged lines. Returns {code: vector} (only well-supported ones)."""
+    """이름표가 있는 자막으로 출연자별 평균 색을 구한다. 근거가 충분한 항목만 {코드: 벡터}로 반환한다."""
     means = {}
     for code in show.cast():
         vs = [hists[n] for n, c in tagged.items() if c == code and n in hists]
@@ -288,7 +285,7 @@ def learn_colors(hists, tagged):
             m = m / (np.linalg.norm(m) or 1)
             if float(np.mean([v @ m for v in vs])) >= MIN_CONSISTENCY:
                 means[code] = m
-    # a colour shared by two people tells nothing: keep only distinct ones
+    # 두 사람이 같은 색을 쓰면 화자를 구별할 수 없어 고유한 색만 남긴다.
     distinct = {
         c: v
         for c, v in means.items()
@@ -311,7 +308,7 @@ def read(job, attached, video, log=print):
     cache = job / "captions.json"
     cached = load(cache)
     spans = [a["speech_span_ms"] or [a["start_ms"], a["end_ms"]] for a in attached]
-    names = [show.current().aliases, show.current().roles]  # other names → other tags
+    names = [show.current().aliases, show.current().roles]  # 이름이 바뀌면 이름표 판정도 달라진다.
     key = [
         VERSION,
         load(job / "audio.json", {}).get("video_sha256"),
@@ -332,7 +329,7 @@ def read(job, attached, video, log=print):
     if folder.is_dir() and (cached or {}).get("frames_key") != frames_key:
         shutil.rmtree(
             folder
-        )  # other video or other line times: old frames are meaningless
+        )  # 영상이나 대사 시간이 달라지면 기존 프레임을 사용할 수 없다.
     folder.mkdir(exist_ok=True)
     rows = []
     for a in attached:
@@ -352,12 +349,12 @@ def read(job, attached, video, log=print):
     log("  자막 읽는 중 (Tesseract)")
     raw = load(job / "captions_ocr.json")
     if raw and (cached or {}).get("frames_key") == frames_key:
-        ocr = raw  # same frames: only the names changed, reuse the reading
+        ocr = raw  # 프레임이 같고 이름만 바뀌었으면 기존 OCR 결과를 재사용한다.
     else:
         ocr = _ocr(sorted(str(p) for p in folder.glob("*.jpg")))
         dump(
             job / "captions_ocr.json", ocr
-        )  # raw reading, kept for the caption-colour step and for checks
+        )  # 색 학습과 검증에 사용할 OCR 원본
     result, hists = {}, {}
     for r in rows:
         found = [parse(ocr.get(f"{r['n']:04d}_{k}.jpg", []), r["ko"]) for k in range(2)]
@@ -398,8 +395,8 @@ def read(job, attached, video, log=print):
 
 
 def apply(final, found):
-    """Use caption labels on the final rows. A name tag is the editor's own label → it decides the speaker.
-    A caption colour decides too, unless a sure voice match agrees with the current speaker (then: check).
+    """최종 대사 행에 자막 화자를 반영한다. 편집자가 붙인 이름표로 화자를 확정한다.
+    자막 색도 화자 판정에 쓰되, 신뢰도 높은 음성 판정이 기존 화자를 지지하면 검토 대상으로 남긴다.
     """
     changed = 0
     for row in final:

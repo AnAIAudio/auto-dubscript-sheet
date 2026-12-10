@@ -1,9 +1,7 @@
-"""Step 3 · Korean transcription with Groq whisper-large-v3 (free tier aware).
+"""3단계. Groq whisper-large-v3로 무료 요금제 한도를 고려해 한국어를 전사한다.
 
-Free-tier limits for whisper-large-v3: 20 requests/min, 2,000 requests/day,
-7,200 audio-seconds/hour, 28,800 audio-seconds/day, 25 MB/file. Groq bills at least
-10 s per request. Usage is logged in ~/.jwtool/groq_usage.json so every episode
-in the same deployment shares one budget.
+whisper-large-v3 무료 한도는 분당 20회, 일일 2,000회, 시간당 오디오 7,200초, 일일 28,800초, 파일당 25 MB다. 요청당
+최소 10초를 사용량에 반영한다. 같은 배포의 모든 회차가 한도를 공유하도록 ~/.jwtool/groq_usage.json에 기록한다.
 """
 
 import re
@@ -24,7 +22,7 @@ LIMITS = {
     "rpd": 1900,
     "ash": 7000,
     "asd": 28000,
-}  # a little under the published limits
+}  # 공시된 한도보다 약간 낮게 설정한다.
 MIN_BILLED_S = 10
 LEDGER = Path.home() / ".jwtool" / "groq_usage.json"
 HALLUCINATIONS = (
@@ -36,7 +34,7 @@ HALLUCINATIONS = (
 
 
 class QuotaExhausted(RuntimeError):
-    """The daily budget is used up; rerun later and cached chunks are skipped."""
+    """일일 한도를 소진했다. 나중에 다시 실행하면 캐시된 조각을 건너뛴다."""
 
 
 class Limiter:
@@ -84,7 +82,7 @@ def request(
     prompt=None,
     language=LANGUAGE,
 ):
-    """POST one chunk; retry on 429 (honouring retry-after) and on 5xx / network errors."""
+    """조각 하나를 POST로 전송한다. 429 응답은 retry-after를 따르고, 5xx와 네트워크 오류도 재시도한다."""
     data = [
         ("model", MODEL),
         ("language", language),
@@ -151,12 +149,12 @@ def flags_for(segment, text):
     if re.search(r"[A-Za-z]", text) and hangul_ratio(text) < 0.3:
         flags.append(
             "maybe_english"
-        )  # forced ko decoding of English speech: re-check later
+        )  # 영어 음성을 한국어로 강제 인식한 구간은 나중에 재확인한다.
     return flags
 
 
 def merge(chunks, raws):
-    """Map chunk-relative times to the episode timeline and keep each segment once (by its own chunk)."""
+    """조각 기준 시간을 회차 시간축으로 바꾸고 각 구간은 담당 조각에서 한 번만 남긴다."""
     segments = []
     for chunk, raw in zip(chunks, raws):
         offset = chunk["start_ms"]
@@ -174,7 +172,7 @@ def merge(chunks, raws):
             )
             middle = (start + end) // 2
             if not chunk["core_start_ms"] <= middle < chunk["core_end_ms"]:
-                continue  # belongs to the neighbouring chunk's padding
+                continue  # 이웃 조각의 여유 구간에 속한다.
             text = seg["text"].strip()
             if not text or end <= start:
                 continue
@@ -206,7 +204,7 @@ def _same_text(a, b):
 
 
 def drop_boundary_duplicates(segments):
-    """Two chunks can cut the same words differently at their shared edge; keep the earlier chunk's copy."""
+    """경계에서 같은 단어가 다르게 나뉠 수 있어 먼저 나온 조각의 전사를 유지한다."""
     kept = []
     for seg in segments:
         twin = next(
@@ -238,7 +236,7 @@ def run(
     prompt=None,
     language=LANGUAGE,
 ):
-    """language "ko" (default) → asr/ + asr.json; another language → asr_<lang>/ + asr_<lang>.json (second pass)."""
+    """기본 언어 ko는 asr/와 asr.json, 다른 언어의 2차 전사는 asr_<lang>/와 asr_<lang>.json에 저장한다."""
     suffix = "" if language == LANGUAGE else f"_{language}"
     folder = Path(folder) / f"asr{suffix}"
     folder.mkdir(parents=True, exist_ok=True)

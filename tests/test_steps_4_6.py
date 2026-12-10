@@ -21,7 +21,7 @@ def make_rows(times, texts=None):
 
 
 def make_asr(sentences):
-    """sentences: list of [(word, start_ms, end_ms), ...] -> asr dict like asr_groq.run output."""
+    """sentences의 [(단어, 시작 밀리초, 종료 밀리초), ...] 목록을 asr_groq.run 출력 형식의 딕셔너리로 바꾼다."""
     segments = []
     for words in sentences:
         segments.append(
@@ -45,7 +45,7 @@ def regular_rows(count=60, shift=0):
     return make_rows(times), make_asr(words)
 
 
-# ---------- step 4 ----------
+# ---------- 4단계 ----------
 
 
 def test_offset_measured():
@@ -69,7 +69,7 @@ def test_every_row_gets_its_words_and_template_is_untouched():
 
 def test_orphan_word_follows_its_sentence_and_bad_time_is_clamped():
     rows, asr = regular_rows()
-    # Whisper put the first word of row 1 at 0 ms (seen on EP02); it must still join row 1.
+    # Whisper가 첫 단어를 0밀리초로 기록해도 1행에 배정해야 한다(2회에서 관찰).
     asr["segments"][0]["words"].insert(
         0, {"word": "조합이", "start_ms": 0, "end_ms": 0 + 200}
     )
@@ -92,19 +92,19 @@ def test_flags_for_empty_english_and_song_rows():
     assert "no_speech" in attached[7]["flags"] and attached[7]["speech_span_ms"] is None
 
 
-# ---------- voice windows ----------
+# ---------- 화자 음성 분석 구간 ----------
 
 
 def test_window_widens_short_and_trims_long():
     total = 16000 * 100
     a, b = window([5000, 5300], total)
-    assert b - a == 16000  # 1 s
+    assert b - a == 16000  # 1초
     a, b = window([0, 20000], total)
-    assert b - a == 16000 * 8  # central 8 s
+    assert b - a == 16000 * 8  # 가운데 8초
     assert window([99_900, 100_000], total)[1] <= total
 
 
-# ---------- step 6 ----------
+# ---------- 6단계 ----------
 
 
 def test_classify_separates_four_voices_and_ignores_self_votes():
@@ -113,7 +113,7 @@ def test_classify_separates_four_voices_and_ignores_self_votes():
     labels = rng.integers(0, 4, size=400)
     rows = speaker._norm(
         centres[labels] + rng.normal(scale=0.08, size=(400, 192)) + 0.3
-    )  # shared channel offset
+    )  # 음성 채널에 공통으로 더해진 편차
     enroll_labels = np.repeat(np.arange(4), 3)
     enroll = speaker._norm(
         centres[enroll_labels] + rng.normal(scale=0.05, size=(12, 192))

@@ -25,7 +25,7 @@ def test_only_unsettled_lines_are_questioned(temp_show):
     assert speaker_critic.targets(final) == {3, 4, 5}
     assert 2 in speaker_critic.targets(
         final, hidden={2}
-    )  # evaluation: caption evidence withheld
+    )  # 평가용으로 자막 근거를 숨긴다.
 
 
 def test_accepted_claims_are_flagged_not_changed_unless_asked(temp_show, tmp_path):
@@ -70,7 +70,7 @@ def test_accepted_claims_are_flagged_not_changed_unless_asked(temp_show, tmp_pat
     out, report = speaker_critic.run(
         tmp_path, [dict(r) for r in final], ask=ask, log=lambda m: None
     )
-    assert report["found"] == 1  # invalid code and settled line 1 are ignored
+    assert report["found"] == 1  # 유효하지 않은 코드와 이미 확정된 1행은 건너뛴다.
     assert out[4]["speaker"] == "MJ" and "critic_doubt" in out[4]["flags"]
     out, report = speaker_critic.run(
         tmp_path / "b",

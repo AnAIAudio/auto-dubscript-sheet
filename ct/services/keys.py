@@ -1,4 +1,4 @@
-"""Read the current service credentials from one AWS Secrets Manager JSON secret."""
+"""AWS Secrets Manager의 JSON 시크릿 하나에서 현재 서비스 인증 정보를 읽는다."""
 
 import json
 import os
@@ -20,7 +20,7 @@ _expires = 0.0
 
 
 class SecretError(RuntimeError):
-    """Safe to display without exposing the SDK response or secret contents."""
+    """SDK 응답이나 시크릿 내용을 노출하지 않고 화면에 표시할 수 있는 오류."""
 
 
 def get(name):

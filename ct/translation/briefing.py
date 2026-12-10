@@ -1,11 +1,9 @@
-"""Step 6-2 · episode briefing: before translating, find out what happens in THIS episode (Claude + web search).
+"""6-2단계. 번역 전에 Claude와 웹 검색으로 해당 회차의 내용을 조사한다.
 
-The show card says who the cast are; the briefing says where they go, what they do, and who else talks in this
-episode (guide, pilot, instructor, guests). That is what the translator needs to name non-cast speakers and to
-understand scenes. Kept short on purpose: long guidelines make translation worse, so only facts that change
-lines or speakers go into the prompt. Every fact carries its URL; nothing found → no briefing (never guessed).
-
-jobs/<show>/EPxx/briefing.json · runs beside transcription; if it fails (limit, no network) the episode goes on.
+작품 카드는 고정 출연자를 설명한다. 회차 브리핑에는 방문 장소, 활동, 가이드·조종사·강사·게스트 등 그 회차에 추가로 말하는 사람을 담아 번역자가
+장면과 화자를 파악하게 한다. 긴 지침은 번역 품질을 떨어뜨릴 수 있어 대사나 화자 판정에 영향을 주는 사실만 짧게 적고 각각 URL을 붙인다. 근거가
+없으면 추측하지 않고 생략한다.
+전사와 병렬로 실행해 jobs/<show>/EPxx/briefing.json에 저장한다. 한도 초과나 네트워크 오류가 나도 회차 처리는 계속한다.
 """
 
 import hashlib
@@ -19,7 +17,7 @@ from ct.translation import lang
 
 PROMPT_VERSION = 1
 MODEL = "sonnet"
-MAX_NOTES = 12  # lines of translator notes that go into the prompt
+MAX_NOTES = 12  # 번역 프롬프트에 넣을 브리핑 줄 수
 
 SCHEMA = {
     "type": "object",
@@ -95,7 +93,7 @@ def _prompt(episode):
 
 
 def brief(job, episode, ask=claude_cli.ask, log=print):
-    """Returns the briefing (cached per show/episode/prompt) or None if nothing reliable was found."""
+    """작품·회차·프롬프트별로 캐시한 브리핑을 반환한다. 신뢰할 만한 정보가 없으면 None이다."""
     job = Path(job)
     prompt = _prompt(episode)
     key = hashlib.sha256(f"{PROMPT_VERSION}|{MODEL}|{prompt}".encode()).hexdigest()[:20]
@@ -105,7 +103,7 @@ def brief(job, episode, ask=claude_cli.ask, log=print):
     began = time.monotonic()
     answer, meta = ask(prompt, SCHEMA, model=MODEL, tools=("WebSearch", "WebFetch"))
     answer["sources"] = [u for u in answer.get("sources", []) if u.startswith("http")]
-    if not answer["sources"]:  # no evidence, no briefing
+    if not answer["sources"]:  # 근거가 없으면 브리핑을 만들지 않는다.
         answer["found"] = False
     answer["notes_es"] = answer.get("notes_es", [])[:MAX_NOTES]
     result = {
@@ -120,7 +118,7 @@ def brief(job, episode, ask=claude_cli.ask, log=print):
 
 
 def prompt_block(result):
-    """The short part the translation prompt gets ("" when there is no briefing)."""
+    """번역 프롬프트에 포함할 짧은 브리핑을 반환한다. 브리핑이 없으면 빈 문자열이다."""
     if not result:
         return ""
     b = result["briefing"]

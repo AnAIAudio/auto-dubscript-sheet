@@ -1,14 +1,13 @@
-"""Step 5-2 · sound cues per row, for the emotion tags (step 8-4). Local only: no Claude, nothing sent out.
+"""5-2단계. 감정 태그(8-4단계)에 쓸 대사별 음향 단서를 로컬에서 계산한다. Claude를 호출하거나 오디오를 전송하지 않는다.
 
-Two measurements on the episode audio (the dialogue track when the video has one):
-  - loudness   the loudest 0.3 s of each row against the whole episode (robust z-score): a shout stands out
-  - events     a sound-event model (PANNs Cnn14, AudioSet classes, frame by frame) → laughter / whisper / sigh /
-               groan / crying / yell probability inside each row
-Both are hints, not answers: on a broadcast dialogue track levels are compressed (rows differ by ~1 dB) and
-laughter under speech scores low (a test episode: highest laughter 0.34). The emotion step weighs them with the context.
+회차 오디오(대사 트랙이 있으면 해당 트랙)에서 두 가지를 측정한다.
+- 음량: 각 대사에서 가장 큰 0.3초 구간을 회차 전체와 비교한 강건 z 점수로 외침 등을 찾는다.
+- 소리 종류: PANNs Cnn14로 AudioSet 분류별 확률을 프레임마다 구해 웃음·속삭임·한숨·신음·울음·고함을 추정한다.
+방송 음성은 압축되어 대사 간 음량 차이가 약 1 dB이고, 말에 겹친 웃음 점수도 낮다(시험 회차 최고 0.34). 감정 단계에서 이 단서를 문맥과 함께
+판단한다.
 
-Model file: ~/panns_data/Cnn14_DecisionLevelMax_mAP=0.385.pth (one download, then offline). Missing → loudness only.
-jobs/<show>/EPxx/sound_cues.json (cached on the audio and the row times).
+모델은 ~/panns_data/Cnn14_DecisionLevelMax_mAP=0.385.pth를 사용한다. 한 번 내려받으면 오프라인으로 쓸 수 있고,
+없으면 음량만 계산한다. 오디오와 대사 시간을 기준으로 jobs/<show>/EPxx/sound_cues.json에 결과를 캐시한다.
 """
 
 import hashlib
@@ -33,10 +32,10 @@ EVENTS = {
     "cry": ["Crying, sobbing"],
     "yell": ["Shout", "Yell", "Screaming"],
 }
-FPS = 100  # model frames per second
-BLOCK_S = 600  # audio fed to the model in 10-minute blocks (memory)
+FPS = 100  # 모델의 초당 프레임 수
+BLOCK_S = 600  # 메모리 사용량을 줄이기 위해 오디오를 10분씩 모델에 입력한다.
 PEAK_WINDOW_S = 0.3
-# what counts as worth telling the emotion step (measured on a test episode: 33 rows z≥2, 11 rows laugh≥0.2)
+# 감정 단계에 전달할 기준. 시험 회차에서 33개 행이 z≥2, 11개 행이 웃음 확률≥0.2였다.
 LOUD_Z = 2.0
 EVENT_MIN = {
     "laugh": 0.2,
@@ -77,7 +76,7 @@ def _loudness(audio, sr, rows):
 
 
 def _events(audio, sr, log):
-    """Frame-level probabilities {name: array} for the EVENTS groups, or None when the model is not there."""
+    """EVENTS 그룹의 프레임별 확률을 {이름: 배열}로 반환한다. 모델이 없으면 None이다."""
     if not CHECKPOINT.is_file():
         log("  소리 종류 모델이 없어 음량만 봐요 (~/panns_data)")
         return None
@@ -100,7 +99,7 @@ def _events(audio, sr, log):
 
 
 def compute(job, rows, audio_path, log=print):
-    """{n: {"loud": z, "laugh": p, ...}} for every row with audio (cached)."""
+    """오디오가 있는 행별로 {n: {"loud": z, "laugh": p, ...}}를 계산해 캐시한다."""
     job = Path(job)
     path = job / "sound_cues.json"
     signature = _signature(audio_path, rows)
@@ -144,7 +143,7 @@ def compute(job, rows, audio_path, log=print):
 
 
 def hint(cue):
-    """Short Korean hint for the emotion prompt, or "" when nothing stands out."""
+    """감정 프롬프트에 넣을 짧은 한국어 단서. 두드러진 소리가 없으면 빈 문자열이다."""
     parts = []
     if cue.get("loud", 0) >= LOUD_Z:
         parts.append(f"큰소리(z{cue['loud']:.1f})")

@@ -1,16 +1,13 @@
-"""Step 8-5 · safe length fit: Spanish lines too long for their time slot are shortened, with a meaning check.
+"""8-5단계. 할당된 시간에 비해 긴 스페인어 대사를 줄이고 의미가 보존됐는지 확인한다.
 
-A voice (TTS, Dyna) has to say the line inside its slot: a line over the speaking-rate limit comes out rushed or cut.
-The first try (translation_critic --fit, 2026-11) squeezed every long line to 17 chars/s, even into 0.3 s slots, and
-changed meanings. This step keeps three locks:
-  1. only lines that can fit with a reasonable cut: needing to lose more than MAX_CUT of the text means the slot
-     itself is too short (often a timecode problem), so the line is left for a person
-  2. shorten to the rule limit (not lower); Claude may answer "" when it cannot keep the meaning
-  3. a second, separate call compares Korean / before / after and rejects any lost name, number, negation, subject,
-     point of the joke or change of tone; then the length is counted (must really fit and be shorter)
-Kept lines: es_before_fit holds the old text, flag "shortened" → check list (priority 3, old text shown).
-
-jobs/<show>/EPxx/fit/ (cached), fit_report.json.
+Dyna 등 음성 합성기가 시간 안에 말하려면 발화 속도 제한을 지켜야 한다. 초기에 translation_critic --fit(2026-11)은
+0.3초짜리 행까지 초당 17자로 줄이면서 의미가 달라졌다. 이를 막기 위해 세 조건을 적용한다.
+1. MAX_CUT보다 많이 줄여야 하면 타임코드 자체가 짧을 수 있어 사람에게 맡긴다.
+2. 규칙 한도에 맞을 만큼만 줄인다. 뜻을 보존할 수 없으면 Claude가 빈 문자열을 반환할 수 있다.
+3. 별도 호출에서 한국어·수정 전후 문장을 비교해 이름, 수치, 부정, 주어, 농담의 요점이나 어조가 달라지면 제외한다. 실제 글자 수도 세어 더 짧고
+한도 안에 드는지 확인한다.
+채택한 행은 원문을 es_before_fit에 남기고 shortened 표시와 함께 우선순위 3으로 검토한다. 캐시는
+jobs/<show>/EPxx/fit/, 보고서는 fit_report.json이다.
 """
 
 import hashlib
@@ -29,7 +26,7 @@ MODEL = "sonnet"
 BATCH = 50
 PARALLEL = 3
 MAX_CUT = (
-    0.45  # cutting more than 45 % of the line would lose content: left for a person
+    0.45  # 45% 넘게 줄여야 하는 대사는 내용 손실 우려가 있어 사람에게 맡긴다.
 )
 
 SHORT_SCHEMA = {
@@ -112,7 +109,7 @@ def _cast_text():
 
 
 def candidates(final, template_rows):
-    """(fixable, too_short_slot): long lines worth shortening, and lines whose slot is too short for any fair cut."""
+    """(줄일 수 있는 행, 배정 시간이 너무 짧은 행)으로 나눈다."""
     limit = rules.compiled()["rules"]["max_chars_per_second"]
     song = rules.compiled()["rules"]["song_text"]
     tpl = {t["n"]: t for t in template_rows}
@@ -126,7 +123,7 @@ def candidates(final, template_rows):
         parts = rules.caption_prefix(es)
         if (
             not parts
-        ):  # on-screen text in the middle or at the end: a person shortens it
+        ):  # 화면 문구가 대사 중간이나 끝에 있으면 사람이 줄인다.
             continue
         said = parts[1].strip()
         if len(said) <= allowed:
@@ -154,10 +151,10 @@ def run(job, final, template_rows, ask=claude_cli.ask, log=print, apply=True):
         )
 
     called = 0
-    # 1. shorten
+    # 1. 대사 줄이기
     head = {
         r["n"]: rules.caption_prefix(r["es"])[0] for r, _ in fixable
-    }  # on-screen text kept in front
+    }  # 앞에 붙은 화면 문구는 보존한다.
     items = [
         {"n": r["n"], "max": allowed, "ko": r["ko"], "es": r["es"][len(head[r["n"]]) :]}
         for r, allowed in fixable
@@ -172,7 +169,7 @@ def run(job, final, template_rows, ask=claude_cli.ask, log=print, apply=True):
             for got in answer.get("rows", []):
                 if got["n"] in head and got["es"].strip():
                     short[got["n"]] = head[got["n"]] + got["es"].strip()
-    # length is counted before the meaning check (no call for lines that would be thrown away anyway)
+    # 어차피 제외할 대사에 API를 호출하지 않도록 의미 검증 전에 길이부터 확인한다.
     allowed_by_n = {r["n"]: a for r, a in fixable}
     by_n = {r["n"]: r for r in final}
     tried = [
@@ -184,7 +181,7 @@ def run(job, final, template_rows, ask=claude_cli.ask, log=print, apply=True):
     ]
     gave_up = [n for n in allowed_by_n if not short.get(n)]
     over = [n for n in allowed_by_n if short.get(n) and n not in tried]
-    # 2. meaning check
+    # 2. 의미 보존 검증
     pairs = [
         {"n": n, "ko": by_n[n]["ko"], "antes": by_n[n]["es"], "despues": short[n]}
         for n in tried

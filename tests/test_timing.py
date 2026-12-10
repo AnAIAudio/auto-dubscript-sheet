@@ -8,7 +8,7 @@ from tests.test_steps_1_3 import make_template
 
 
 def speech_and_rows(count=400, shift=lambda ms: 0, seed=3):
-    """Irregular speech (like real dialogue) and template rows that sit `shift(ms)` away from it."""
+    """실제 대화처럼 불규칙한 발화와 발화 시간에서 shift(ms)만큼 어긋난 템플릿 행을 만든다."""
     import random
 
     rng = random.Random(seed)
@@ -60,7 +60,7 @@ def test_shift_that_changes_midway_is_recovered():
     assert sorted(errors)[len(errors) // 2] <= 20
     assert len(wrong) <= len(rows) * 0.05 and all(
         f["time_flags"] for f in wrong
-    )  # misses are flagged
+    )  # 맞추지 못한 행은 표시한다.
 
 
 def test_export_writes_corrected_times_only_where_moved(tmp_path):

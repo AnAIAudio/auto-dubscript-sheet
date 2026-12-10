@@ -1,8 +1,7 @@
-"""Cell-level XLSX writing with a preservation check.
+"""XLSX에서 대상 셀만 쓰고 나머지가 보존됐는지 검사한다.
 
-Ported unchanged (logic) from the old app's app/workbook.py, which had passing tests:
-write only the target cells, then prove that nothing else in the package changed. Two writers are
-tried in order (openpyxl, then direct XML); the first that passes verify() wins.
+테스트를 통과했던 이전 앱의 app/workbook.py에서 처리 방식을 옮겼다. 대상 셀을 쓴 뒤 패키지의 다른 부분이 그대로인지 확인한다.
+openpyxl과 XML 직접 수정을 차례로 시도해 verify()를 처음 통과한 결과를 사용한다.
 """
 
 import io
@@ -139,7 +138,7 @@ def openpyxl_patch(source, output, changes):
         wb.save(temporary)
     finally:
         wb.close()
-    # openpyxl always updates the package's modified timestamp on save.
+    # openpyxl은 저장할 때마다 패키지의 마지막 수정 시각을 갱신한다.
     with (
         ZipFile(source) as original,
         ZipFile(temporary) as generated,

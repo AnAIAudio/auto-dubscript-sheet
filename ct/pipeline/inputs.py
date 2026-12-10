@@ -1,4 +1,4 @@
-"""Step 1 · input checks. Stops early when the template, subtitles and video do not belong together."""
+"""1단계. 템플릿·자막·영상이 같은 회차인지 검사하고 일치하지 않으면 처리를 중단한다."""
 
 from openpyxl import load_workbook
 
@@ -8,13 +8,13 @@ from ct.transcription.timecode import is_comma_text, parse
 
 SHEET = "SRT"
 HEADER = ("번호", "화자", "시작시간", "종료시간", "텍스트1")
-MIN_TIMECODE_MATCH = 0.95  # template rows whose start+end exist in the EN SRT
-DURATION_SLACK_MS = 2000  # last line may end slightly after the container duration
-MIN_COVERAGE = 0.80  # last line must reach at least 80% of the video
+MIN_TIMECODE_MATCH = 0.95  # 영어 SRT와 시작·종료 시간이 모두 일치하는 템플릿 행
+DURATION_SLACK_MS = 2000  # 마지막 대사는 영상 재생 시간보다 조금 늦게 끝날 수 있다.
+MIN_COVERAGE = 0.80  # 마지막 대사가 영상 길이의 80% 지점에는 도달해야 한다.
 
 
 class InputError(ValueError):
-    """Raised for anything that must stop the pipeline before audio is touched."""
+    """오디오 처리를 시작하기 전에 파이프라인을 중단해야 하는 입력 오류."""
 
 
 def read_template(path):
@@ -35,7 +35,7 @@ def read_template(path):
     for excel_row, values in enumerate(rows[1:], start=2):
         values = tuple((values + (None,) * 5)[:5])
         if all(v is None or str(v).strip() == "" for v in values):
-            continue  # trailing empty rows
+            continue  # 마지막 데이터 뒤의 빈 행
         number, speaker, start, end, text = values
         expected = len(lines) + 1
         if number != expected:
@@ -81,7 +81,7 @@ def timecode_match(lines, cues):
 
 
 def check(template, video, en_srt=None):
-    """Return a report dict, or raise InputError when the inputs do not match."""
+    """입력 검사 결과를 딕셔너리로 반환한다. 입력이 일치하지 않으면 InputError를 발생시킨다."""
     lines = read_template(template)
     report = {
         "template": str(template),

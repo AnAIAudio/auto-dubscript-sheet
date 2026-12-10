@@ -1,9 +1,8 @@
-"""Step 6-1 · ground truth: a person listens to sampled rows and marks who speaks.
+"""6-1단계. 사람이 표본 대사를 듣고 화자를 표시해 정답을 만든다.
 
-make(job): 20 random rows (what the accuracy number means) + 10 rows where Claude overrode the
-           voice guess (to see whether content judgement helps). Clips + a blind page
-           (no machine guesses shown).
-score(job, labels): accuracy of the voice step and of the final step-7 speaker.
+make(job)은 정확도 측정용 무작위 20행과 Claude가 음성 추정을 뒤집은 10행을 골라 문맥 판단의 효과를 비교한다. 클립과 함께 기계의 추정을
+숨긴 평가 화면을 만든다.
+score(job, labels)는 음성 판정과 7단계 최종 화자의 정확도를 계산한다.
 """
 
 import html
@@ -16,7 +15,7 @@ from ct.shows import show
 RANDOM_ROWS, CHANGED_ROWS = (
     20,
     10,
-)  # ~10 minutes of listening; partial marking still scores
+)  # 청취 시간은 약 10분이며 일부만 표시해도 점수를 계산한다.
 PAD_MS, CONTEXT_MS = 300, 3000
 OTHER, NONE, UNSURE = "OTHER", "NONE", "UNSURE"
 
@@ -37,7 +36,7 @@ BASE_TEXT = {
 
 
 def sample(rows, enrolled_rows, seed=2):
-    """rows: step-7 output. Rows used for voice enrolment are excluded (they would flatter the score)."""
+    """rows는 7단계 출력이다. 점수가 부풀려지지 않도록 음성 등록에 사용한 행은 제외한다."""
     pool = [r for r in rows if r["n"] not in enrolled_rows]
     rng = random.Random(seed)
     picked = rng.sample(pool, min(RANDOM_ROWS, len(pool)))
@@ -66,7 +65,7 @@ def make(job, seed=2, log=print):
     }
     items = sample(translated, enrolled_rows, seed)
     rng = random.Random(seed + 1)
-    rng.shuffle(items)  # mix both sets so the listener cannot tell them apart
+    rng.shuffle(items)  # 청취자가 두 집합을 구별할 수 없도록 섞는다.
     folder = show.voices() / "truth" / episode
     (folder / "clips").mkdir(parents=True, exist_ok=True)
     by_n = {r["n"]: r for r in translated}
@@ -158,7 +157,7 @@ def _cast_or_other(code):
 
 
 def score(job, labels):
-    """labels: {n: label}. Returns accuracy of voice and final speaker, overall and per set."""
+    """labels는 {행 번호: 정답}이다. 전체 및 집합별로 음성 판정과 최종 화자의 정확도를 반환한다."""
     job = Path(job)
     folder = show.voices() / "truth" / job.name
     items = load(folder / "sample.json")["items"]

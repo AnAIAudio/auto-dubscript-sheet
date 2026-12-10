@@ -1,4 +1,4 @@
-"""Step 2 · one 16 kHz mono FLAC per episode, then overlapping chunks small enough for Groq."""
+"""2단계. 회차별로 16 kHz 모노 FLAC를 만든 뒤, Groq에 보낼 수 있도록 앞뒤가 겹치는 조각으로 나눈다."""
 
 import re
 import subprocess
@@ -7,16 +7,16 @@ from pathlib import Path
 from ct.core.util import dump, ffmpeg, ffmpeg_exe, load, media_duration_ms, sha256
 
 RATE = 16000
-CHUNK_S = 600  # 10 minutes of "own" audio per chunk
-PAD_S = 3  # extra context on each side, removed again when merging
-MAX_BYTES = 24 * 1024 * 1024  # Groq free tier: 25 MB per file
-SAMPLE_S = 20  # per sample point when choosing among several audio tracks
-SAMPLE_AT = (0.25, 0.5, 0.75)  # where in the episode the samples are taken
-KEEP_FIRST = 0.8  # track 0 stays unless another track has clearly more speech (track 0 < 80% of the best)
+CHUNK_S = 600  # 각 조각이 담당하는 오디오 길이는 10분이다.
+PAD_S = 3  # 병합할 때 제거할 앞뒤 문맥 구간
+MAX_BYTES = 24 * 1024 * 1024  # Groq 무료 요금제의 파일당 한도는 25 MB이다.
+SAMPLE_S = 20  # 여러 오디오 트랙을 비교할 때 한 지점에서 추출할 길이
+SAMPLE_AT = (0.25, 0.5, 0.75)  # 회차 내에서 표본을 추출할 위치
+KEEP_FIRST = 0.8  # 0번 트랙의 단어 수가 최고 점수의 80% 미만일 때만 트랙을 바꾼다.
 
 
 def audio_tracks(video):
-    """Number of audio streams in the file (broadcast masters may carry dialogue / music / effects separately)."""
+    """파일의 오디오 스트림 수를 구한다. 방송 마스터에는 대사·음악·효과음 트랙이 따로 있을 수 있다."""
     result = subprocess.run(
         [ffmpeg_exe(), "-hide_banner", "-i", str(video)],
         capture_output=True,
@@ -27,7 +27,7 @@ def audio_tracks(video):
 
 
 def has_video(video):
-    """False for an audio-only file (e.g. a compressed master with sound tracks only): nothing to read on screen."""
+    """음성 트랙만 있는 파일은 화면에서 자막을 읽을 수 없으므로 False를 반환한다."""
     result = subprocess.run(
         [ffmpeg_exe(), "-hide_banner", "-i", str(video)],
         capture_output=True,
@@ -40,7 +40,7 @@ def has_video(video):
 
 
 def _speech_words(response):
-    """Words Groq heard in segments it believes are speech (music/effects tracks give few or invented ones)."""
+    """Groq가 음성으로 판정한 구간에서 인식한 단어 수. 음악·효과음 트랙에서는 단어가 적거나 잘못 인식될 수 있다."""
     count = 0
     for seg in response.get("segments") or []:
         if (seg.get("no_speech_prob") or 0) >= 0.6:
@@ -50,7 +50,7 @@ def _speech_words(response):
 
 
 def groq_scorer(log=print):
-    """Default scorer: one Groq call per track sample. Returns None when there is no Groq key."""
+    """트랙 표본마다 Groq를 한 번 호출해 점수를 구한다. 키가 없으면 None을 반환한다."""
     from ct.services import keys
     from ct.transcription import asr_groq
 
@@ -69,9 +69,10 @@ def groq_scorer(log=print):
 
 
 def pick_track(video, folder, log=print, scorer=None):
-    """Which audio track holds the dialogue. One track → 0 with no calls. Several → a short sample of each
-    (three 20-second pieces) is transcribed and the track with the most spoken words wins; track 0 is kept unless
-    another has clearly more. Remembered per video in track_pick.json."""
+    """대사 트랙을 고른다. 단일 트랙이면 API 호출 없이 0을 반환한다.
+    여러 트랙이면 트랙별로 20초 표본 세 개를 전사해 단어 수를 비교한다. 다른 트랙이 뚜렷이 앞설 때만 0번 트랙을 바꾸며, 선택 결과는 영상별
+    track_pick.json에 저장한다.
+    """
     tracks = audio_tracks(video)
     if tracks <= 1:
         return 0, {"tracks": tracks}
@@ -117,7 +118,7 @@ def pick_track(video, folder, log=print, scorer=None):
             scores.append(scorer(path, SAMPLE_S * len(SAMPLE_AT)))
     except (
         Exception
-    ) as error:  # a failed check must not stop the episode: fall back to the old behaviour
+    ) as error:  # 검사에 실패해도 기존 방식으로 회차 처리를 계속한다.
         log(
             f"  소리 트랙 {tracks}개 · 대사 트랙 확인 실패({type(error).__name__}: {str(error)[:80]}) → 0번을 씁니다"
         )
@@ -142,14 +143,15 @@ def pick_track(video, folder, log=print, scorer=None):
 
 
 def extract(video, folder, log=print, scorer=None):
-    """Whole-episode audio on the video's timeline: sample 0 == 00:00:00,000 of the template.
-    With several audio tracks the dialogue track is chosen first (pick_track)."""
+    """영상 시간축에 맞춰 회차 전체 오디오를 추출한다. 첫 샘플은 템플릿의 00:00:00,000에 해당한다.
+    트랙이 여러 개면 pick_track으로 대사 트랙부터 고른다.
+    """
     folder = Path(folder)
     out = folder / "audio.flac"
     meta_path = folder / "audio.json"
     video_hash = sha256(video)
     meta = load(meta_path)
-    # an episode already extracted keeps its track (no re-transcription of finished work)
+    # 이미 추출한 회차는 기존 트랙을 유지해 전사를 반복하지 않는다.
     if (
         meta
         and meta.get("video_sha256") == video_hash
@@ -160,7 +162,7 @@ def extract(video, folder, log=print, scorer=None):
     folder.mkdir(parents=True, exist_ok=True)
     track, pick = pick_track(video, folder, log=log, scorer=scorer)
     temporary = folder / ".audio.tmp.flac"
-    # async+first_pts=0 pads/trims so the first sample sits at container time 0.
+    # async와 first_pts=0으로 앞부분을 채우거나 잘라 첫 샘플을 영상의 0초에 맞춘다.
     ffmpeg(
         "-i",
         video,
@@ -195,7 +197,7 @@ def extract(video, folder, log=print, scorer=None):
 
 
 def plan(duration_ms, chunk_s=CHUNK_S, pad_s=PAD_S):
-    """Chunks own [core_start, core_end); each file also carries pad_s of neighbouring audio."""
+    """각 조각은 [core_start, core_end) 구간을 담당하며, 파일에는 앞뒤로 pad_s초씩 더 담는다."""
     chunks, core_start = [], 0
     while core_start < duration_ms:
         core_end = min(duration_ms, core_start + chunk_s * 1000)
@@ -222,14 +224,14 @@ def split(audio, folder, duration_ms, chunk_s=CHUNK_S, pad_s=PAD_S):
     previous = load(folder.parent / "chunks.json", {})
     if (
         previous.get("signature") != signature
-    ):  # different audio or settings: never reuse old pieces
+    ):  # 오디오나 설정이 달라지면 이전 조각을 재사용하지 않는다.
         for stale in folder.glob("chunk_*.flac"):
             stale.unlink()
     for chunk in chunks:
         path = folder / f"chunk_{chunk['index']:03d}.flac"
         if not path.is_file():
             temporary = path.with_suffix(".tmp.flac")
-            # atrim on the decoded stream is sample-exact (no keyframe seeking on audio).
+            # 디코딩 후 atrim을 적용해 키프레임 탐색 없이 샘플 단위로 자른다.
             ffmpeg(
                 "-i",
                 audio,

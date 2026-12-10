@@ -1,9 +1,8 @@
-"""Step 4 · attach transcribed words to template rows. Template 번호/시간 are never changed.
+"""4단계. 전사 단어를 템플릿 행에 연결한다. 템플릿의 번호와 시간은 보존한다.
 
-1. Measure how far speech sits from the template times (global and per 10-minute section).
-2. Give every word to exactly one row: the row whose (shifted) window holds the word's midpoint,
-   nearest centre first.
-3. Record per row: Korean text, the audio span actually spoken, and flags for later steps.
+1. 발화 시간과 템플릿의 차이를 전체 및 10분 구간별로 측정한다.
+2. 시간을 보정한 행 중 단어의 중간 시점을 포함하는 행에 한 번만 배정한다. 여러 행이 겹치면 중심이 가장 가까운 행을 고른다.
+3. 각 행에 한국어 대사, 실제 발화 구간, 후속 단계에서 확인할 표시를 기록한다.
 """
 
 import re
@@ -11,12 +10,12 @@ from bisect import bisect_left
 
 import numpy as np
 
-RES_MS = 10  # resolution of the offset search
-SEARCH_MS = 3000  # look for offsets in [-3 s, +3 s]
+RES_MS = 10  # 시간 보정값을 탐색하는 간격
+SEARCH_MS = 3000  # -3초에서 +3초까지 탐색한다.
 SECTION_MS = 600_000
 WARN_OFFSET_MS = 500
-EDGE_MS = 200  # a word may start/end this much outside its row
-NEAR_MS = 1000  # second pass: orphan words join the nearest row within this gap
+EDGE_MS = 200  # 단어가 행 경계 밖에서 시작하거나 끝날 수 있는 허용 범위
+NEAR_MS = 1000  # 두 번째 배정에서 이 간격 안의 미배정 단어를 가장 가까운 행에 붙인다.
 SONG = re.compile(r"♪|canci[oó]n de fondo|\(music|\(song|\bmúsica\b", re.IGNORECASE)
 
 
@@ -38,7 +37,7 @@ def _mask(intervals, length):
 
 
 def measure_offset(rows, words, start_ms=0, end_ms=None):
-    """Shift (ms) that best lines speech up with template rows: speech ≈ template + offset."""
+    """발화와 템플릿 행을 가장 잘 맞추는 보정값(밀리초)을 구한다. 발화 시각 ≈ 템플릿 시각 + 보정값이다."""
     end_ms = end_ms or max(r["end_ms"] for r in rows) + SEARCH_MS
     rows = [r for r in rows if start_ms <= r["start_ms"] < end_ms]
     words = [
@@ -95,7 +94,7 @@ def attach(rows, asr):
     def offset_at(ms):
         return sections[min(len(sections) - 1, ms // SECTION_MS)]["offset_ms"]
 
-    # Assign each word to one row.
+    # 단어마다 행을 하나씩 배정한다.
     starts = [r["start_ms"] for r in rows]
     starts_list = list(starts)
     owner = [[] for _ in rows]
@@ -129,7 +128,7 @@ def attach(rows, asr):
             row_of[id(word)] = best
     del starts
 
-    # Second pass for words just outside every row (Whisper word times drift, short interjections).
+    # Whisper 시간 오차나 짧은 추임새로 모든 행의 경계에서 조금 벗어난 단어를 다시 배정한다.
     for word in leftovers:
         index = word_index[id(word)]
         neighbours = [
@@ -139,9 +138,9 @@ def attach(rows, asr):
             and words[j]["segment"] == word["segment"]
             and id(words[j]) in row_of
         ]
-        if neighbours:  # follow the rest of its sentence
+        if neighbours:  # 같은 문장의 나머지 단어를 따라간다.
             target = row_of[id(neighbours[0])]
-        else:  # nearest row within NEAR_MS
+        else:  # NEAR_MS 이내에서 가장 가까운 행
             middle = (word["start_ms"] + word["end_ms"]) // 2
 
             def gap(i):
@@ -189,7 +188,7 @@ def attach(rows, asr):
         shift = offset_at(row["start_ms"])
         if (
             own
-        ):  # clamp to the row window: single Whisper word times can be far off (e.g. 0 ms)
+        ):  # Whisper의 단어 시간이 크게 어긋날 수 있어(예: 0밀리초) 행의 시간 범위로 제한한다.
             span = [
                 max(own[0]["start_ms"], row["start_ms"] + shift - NEAR_MS),
                 min(max(w["end_ms"] for w in own), row["end_ms"] + shift + NEAR_MS),

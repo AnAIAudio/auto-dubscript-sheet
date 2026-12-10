@@ -1,6 +1,5 @@
-"""ECAPA speaker embeddings on CPU (speechbrain/spkrec-ecapa-voxceleb).
-
-Embedding code adapted from the old Colab worker (episode_worker.ecapa_speakers), CUDA removed.
+"""CPU에서 ECAPA 화자 임베딩을 구한다(speechbrain/spkrec-ecapa-voxceleb).
+기존 Colab 작업 코드 episode_worker.ecapa_speakers를 바탕으로 CUDA 의존성을 제거했다.
 """
 
 import os
@@ -12,8 +11,8 @@ from ct.core.util import ROOT
 RATE = 16000
 MODEL = "speechbrain/spkrec-ecapa-voxceleb"
 MODEL_DIR = ROOT / "models" / "ecapa"
-MIN_CLIP_MS = 1000  # shorter speech is widened around its centre to this length
-MAX_CLIP_MS = 8000  # longer speech uses its central 8 s
+MIN_CLIP_MS = 1000  # 이보다 짧은 발화는 중심을 기준으로 구간을 넓힌다.
+MAX_CLIP_MS = 8000  # 긴 발화는 가운데 8초만 사용한다.
 BATCH = 32
 
 
@@ -27,7 +26,7 @@ def load_audio(path):
 
 
 def window(span, total_samples):
-    """Sample range for an embedding: at least 1 s, at most the central 8 s."""
+    """임베딩에 사용할 구간을 구한다. 최소 1초, 최대 가운데 8초다."""
     start, end = span
     length = end - start
     if length < MIN_CLIP_MS:
@@ -57,7 +56,7 @@ class Embedder:
         )
 
     def embed(self, audio, spans, progress=None):
-        """One L2-normalised 192-d vector per span (ms on the audio timeline)."""
+        """오디오 시간축의 각 구간(밀리초)에서 L2 정규화한 192차원 벡터 하나를 구한다."""
         torch = self.torch
         ranges = [window(span, len(audio)) for span in spans]
         order = sorted(range(len(ranges)), key=lambda i: ranges[i][1] - ranges[i][0])

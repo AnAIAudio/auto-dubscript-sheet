@@ -1,4 +1,4 @@
-"""`00:00:17,260` text timecodes (ported from the old app's timecode.py, text-HMS part only)."""
+"""00:00:17,260 형식의 텍스트 타임코드를 처리한다. 이전 앱 timecode.py의 텍스트 시·분·초 처리 부분만 옮겼다."""
 
 import re
 
@@ -6,7 +6,7 @@ CLOCK = re.compile(r"(\d{2,}):([0-5]\d):([0-5]\d)([,.])(\d{3})")
 
 
 def parse(value):
-    """'00:01:02,345' -> 62345 ms. Raises ValueError for anything else."""
+    """'00:01:02,345'를 62345밀리초로 바꾼다. 형식이 맞지 않으면 ValueError를 발생시킨다."""
     if not isinstance(value, str) or not (match := CLOCK.fullmatch(value.strip())):
         raise ValueError(f"시간 형식이 아니에요: {value!r} (예: 00:00:17,260)")
     hour, minute, second, _, milli = match.groups()
@@ -14,7 +14,7 @@ def parse(value):
 
 
 def is_comma_text(value):
-    """True only for the delivery format: text with a comma before milliseconds."""
+    """밀리초 앞에 쉼표가 있는 납품용 텍스트 형식일 때만 True를 반환한다."""
     return (
         isinstance(value, str)
         and bool(match := CLOCK.fullmatch(value))

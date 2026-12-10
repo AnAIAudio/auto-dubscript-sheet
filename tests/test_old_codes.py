@@ -1,4 +1,4 @@
-"""Codes renamed earlier (MJ → M.J) stay valid for checking episodes made before the rename."""
+"""이름을 바꾸기 전 회차를 검수할 때는 예전 코드(예: MJ → M.J)도 유효하다."""
 
 from ct.shows import show
 
@@ -13,7 +13,7 @@ def test_old_codes_are_known_but_not_cast():
     s = _show(
         {"cast": [{"code": "SUNNY"}, {"code": "M.J"}], "old_codes": {"MJ": "M.J"}}
     )
-    assert s.cast == ("SUNNY", "M.J")  # new speaker choices: current codes only
+    assert s.cast == ("SUNNY", "M.J")  # 새 화자를 선택할 때는 현재 코드만 사용한다.
     assert s.known == ("SUNNY", "M.J", "MJ")
     assert "MJ" in s.checks()["cast_codes"]
 

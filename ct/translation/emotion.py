@@ -1,17 +1,13 @@
-"""Step 8-4 · emotion tags for the voice (ElevenLabs audio tags), after the translation critic, before the rules.
+"""8-4단계. 번역 검수 후 규칙 검사 전에 음성 합성용 ElevenLabs 감정 태그를 붙인다.
 
-The delivered line becomes "[happy][shout]¡He ganado esta medalla!": tags in English, in brackets, in front of the
-Spanish. Any words work (ElevenLabs reads free tags), so there is no fixed list; the step only checks the shape.
-Why a separate step: speaker and Spanish are final here, tags can be redone without translating again, finished
-episodes can get tags alone, and it can be switched off per episode (--no-emotion).
-
-Claude sees batches of lines with speaker, Korean, Spanish, the neighbours and the sound cues of step 5-2, and
-returns tags ONLY for lines whose feeling is clear. Text alone misleads (a cast member who loses a penalty game and
-says "아 슬프다" laughing is joking, not sad), so the scene and the sound hints decide together; when they still
-disagree the line goes to the check list (emotion_check). No tag is better than a wrong tag.
-
-row["emotion"] = ["happy", "shout"]; row["es"] stays the plain Spanish (rules, critics and reviews use it).
-jobs/<show>/EPxx/emotion/ (cached), emotion_report.json.
+납품 대사는 "[happy][shout]¡He ganado esta medalla!"처럼 스페인어 앞에 영어 태그를 대괄호로 붙인다. ElevenLabs는
+자유 형식 태그를 읽으므로 목록을 제한하지 않고 형식만 검사한다. 번역과 분리해 확정된 화자·대사로 태그만 다시 만들거나 완료한 회차에 추가할 수 있다.
+회차별 --no-emotion으로 끌 수 있다.
+Claude는 화자, 한국어, 스페인어, 주변 대사, 5-2단계의 음향 단서를 함께 보고 감정이 분명한 행에만 태그를 제안한다. 벌칙 게임에 진 사람이
+웃으며 ‘아 슬프다’라고 했다면 농담일 수 있으므로 문맥과 소리를 함께 본다. 서로 어긋나면 잘못된 태그를 붙이는 대신 emotion_check로 표시해
+검토한다.
+row["emotion"] = ["happy", "shout"]에 태그를 저장하고 규칙 검사·검토용 row["es"]는 평문으로 유지한다. 캐시는
+jobs/<show>/EPxx/emotion/, 보고서는 emotion_report.json이다.
 """
 
 import hashlib
@@ -116,7 +112,7 @@ def clean(tags):
 
 
 def prefix(row):
-    """Text put in front of the Spanish in the delivered sheet: "[happy][shout]"."""
+    """납품 시트의 스페인어 대사 앞에 붙일 문자열(예: "[happy][shout]")."""
     return "".join(f"[{t}]" for t in row.get("emotion") or [])
 
 
@@ -129,7 +125,7 @@ def _voiced(row):
 
 
 def _conflict(tags, cue):
-    """Sound and tags pull different ways: worth a listen."""
+    """음향 단서와 태그가 어긋나 직접 들어 볼 필요가 있는지 확인한다."""
     words = " ".join(tags)
     if (
         cue.get("laugh", 0) >= 0.25
@@ -216,8 +212,8 @@ def run(job, final, cues=None, briefing_text="", ask=claude_cli.ask, log=print):
 
 
 def tag_finished(job, episode, log=print):
-    """Emotion tags for an episode that is already done (and maybe reviewed), without translating again:
-    sound cues → tags on the reviewed lines → tags saved into final.json → delivery sheet and check list rewritten.
+    """완료했거나 검수를 마친 회차에 재번역 없이 감정 태그를 붙인다.
+    음향 단서로 검토된 행에 태그를 매겨 final.json에 저장하고 납품 시트와 확인 목록을 다시 만든다.
     """
     from ct.review import review_apply, review_list
     from ct.workbooks import export
@@ -236,12 +232,12 @@ def tag_finished(job, episode, log=print):
     log("[8-4] 감정 태그")
     rows = review_apply.current_rows(
         st
-    )  # the person's corrections count (speaker matters for the tag)
+    )  # 검토자가 고친 내용도 반영한다. 특히 화자에 따라 태그가 달라진다.
     rows, report = run(job, rows, cues, notes, log=log)
     tagged = {r["n"]: r for r in rows}
     for row in st["final"][
         "rows"
-    ]:  # kept in final.json so later review exports keep the tags
+    ]:  # 나중에 검토 결과를 내보낼 때도 태그가 남도록 final.json에 보관한다.
         row["emotion"] = tagged[row["n"]]["emotion"]
         row["flags"] = tagged[row["n"]]["flags"]
         if tagged[row["n"]].get("emotion_check"):

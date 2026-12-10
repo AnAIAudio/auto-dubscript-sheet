@@ -67,10 +67,10 @@ def test_run_tags_only_voiced_lines_and_caches(tmp_path):
     ]
     assert (
         by[3]["emotion"] == [] and by[4]["emotion"] == []
-    )  # song line never tagged, neutral line empty
+    )  # 노래에는 태그를 붙이지 않고 중립 대사는 빈 상태로 둔다.
     assert (
         '"n": 3' not in prompts[0] and "웃음기 0.30" in prompts[0]
-    )  # song not sent; sound cue passed as a hint
+    )  # 노래는 보내지 않고 음향 단서는 참고 자료로 전달한다.
     assert report["tagged"] == 2 and report["called"] == 1
     emotion.run(
         tmp_path,
@@ -79,7 +79,7 @@ def test_run_tags_only_voiced_lines_and_caches(tmp_path):
         ask=fake_ask(answers, prompts),
         log=lambda m: None,
     )
-    assert len(prompts) == 1  # second run from the cache
+    assert len(prompts) == 1  # 두 번째 실행은 캐시를 사용한다.
 
 
 def test_conflict_goes_to_check_list(tmp_path):
@@ -118,7 +118,7 @@ def test_rules_length_ignores_tags():
 def test_loudness_and_hint():
     sr = 16000
     audio = np.full(sr * 10, 0.01, dtype="float32")
-    audio[sr * 6 : sr * 7] = 0.3  # one loud second
+    audio[sr * 6 : sr * 7] = 0.3  # 1초 동안 음량이 큰 구간
     rs = [
         {"n": i + 1, "start_ms": i * 1000, "end_ms": i * 1000 + 900} for i in range(10)
     ]

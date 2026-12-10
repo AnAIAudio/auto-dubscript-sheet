@@ -1,19 +1,16 @@
-"""Learning check, run after a person's review of an episode ("반영").
+"""검토자가 회차를 검수한 뒤 ‘반영’을 누르면 학습 효과를 검증한다.
 
-Two kinds of reviewed lines:
-  견본 (sample)  lines the reviewer marked as certain (≥95 % sure). Only these teach the voice bank.
-  확인 (checked) every line whose speaker the reviewer confirmed or changed. These are the fixed exam
-                 that measures accuracy, in this episode and in every later one (voices/truth_bank.json).
-1. Filter   the reviewer's word is trusted: a sample is only dropped for technical reasons (under 1 s of
-            speech, song, nothing transcribed, timecode near a jump). A sample the tool itself would have
-            got wrong is marked "tool_confused" — those teach the most.
-2. Test     score the exam with and without the new samples (2-fold, so a line never tests itself) and
-            re-score earlier episodes' exams; save only if nothing gets worse (or the reviewer says save anyway).
-3. Tune     recompute the "auto" margin so auto lines stay ≥95 % right on all exam lines so far.
-4. Report   learning_report.json for the screen.
+‘견본’은 검토자가 화자를 95% 이상 확신하는 행으로, 음성 학습에 사용한다. ‘확인’은 검토자가 화자를 확인하거나 바꾼 모든 행으로, 이번 회차와 이후
+회차의 고정 평가 자료가 된다(voices/truth_bank.json).
+1. 선별: 검토자의 판정을 신뢰하되 음성이 1초 미만이거나 노래·빈 전사·타임코드 급변 등 기술적 문제가 있는 견본은 제외한다. 도구가 틀렸을 견본은
+학습 가치가 높아 tool_confused로 표시한다.
+2. 검증: 견본이 자기 자신을 평가하지 않도록 둘로 나눠 추가 전후 점수를 구하고 이전 회차도 재평가한다. 정확도가 떨어지지 않거나 검토자가 저장을
+선택하면 반영한다.
+3. 조정: 지금까지의 평가 행에서 자동 판정 정확도가 95% 이상이 되도록 auto 임계값을 다시 계산한다.
+4. 보고: 화면에 표시할 learning_report.json을 작성한다.
 
-Files: voices/learned.npz (accepted samples), voices/truth_bank.json (reviewed labels per episode),
-voices/calibration.json (thresholds the speaker step reads).
+채택한 견본은 voices/learned.npz, 회차별 정답은 voices/truth_bank.json, 화자 판정 임계값은
+voices/calibration.json에 저장한다.
 """
 
 import glob
@@ -32,16 +29,16 @@ BAD_FLAGS = {
     "no_speech",
     "no_transcript",
     "time_near_jump",
-}  # the sound itself is unusable
+}  # 음성 자체를 사용할 수 없는 사유
 AUTO_TARGET, MID_TARGET = 0.95, 0.85
 MIN_LINES_FOR_TUNING = 30
 
 
-# ---------- data ----------
+# ---------- 평가 데이터 ----------
 
 
 def episode_data(job):
-    """Vectors of every line in row order, reviewed cast labels {n: code} (the exam) and sample rows."""
+    """행 순서대로 정렬한 음성 벡터와 검토한 출연자 정답 {n: 코드}, 견본 행을 반환한다."""
     job = Path(job)
     caches = sorted(
         glob.glob(str(job / "vectors_*.npz")), key=lambda p: Path(p).stat().st_mtime
@@ -88,12 +85,12 @@ def learned_entries():
 
 
 def base_bank(exclude_tag=None):
-    """Enrolment clips + learned samples, leaving out one episode's own samples (so it is measured fairly)."""
+    """등록 음성과 학습 견본을 합친다. 평가할 회차의 견본은 제외해 공정하게 비교한다."""
     path = show.voices() / "centroids.npz"
     if path.is_file():
         data = np.load(path)
         vectors, labels = data["clip_vectors"], data["clip_labels"]
-    else:  # a new show whose voices come only from samples
+    else:  # 등록 음성 없이 견본만 있는 신규 작품
         vectors, labels = np.zeros((0, 192), dtype=np.float32), np.zeros(
             0, dtype=np.int64
         )
@@ -110,11 +107,11 @@ def base_bank(exclude_tag=None):
     return vectors, labels, [e[2] for e in kept]
 
 
-# ---------- step 1 ----------
+# ---------- 1단계: 견본 선별 ----------
 
 
 def filter_samples(ep, tag):
-    """Returns (accepted, skipped). The reviewer's label is trusted; only unusable sound is skipped."""
+    """(채택 목록, 제외 목록)을 반환한다. 검토자의 정답을 신뢰하고 사용할 수 없는 음성만 제외한다."""
     path = show.voices() / "centroids.npz"
     centroids = (
         np.load(path)["centroids"]
@@ -164,7 +161,7 @@ def filter_samples(ep, tag):
     return accepted, skipped
 
 
-# ---------- step 2 ----------
+# ---------- 2단계: 정확도 검증 ----------
 
 
 def _accuracy(ep, bank_v, bank_l, test):
@@ -180,7 +177,7 @@ def _accuracy(ep, bank_v, bank_l, test):
 
 
 def compare(ep, samples, bank):
-    """This episode: 2-fold (samples from one half, test on the other). Returns (before, after, details)."""
+    """이번 회차 견본을 둘로 나눠 한쪽으로 학습하고 다른 쪽으로 평가한다. (학습 전, 학습 후, 상세 결과)를 반환한다."""
     bank_v, bank_l, _ = bank
     test = sorted(ep["labels"])
     before, base_pairs = _accuracy(ep, bank_v, bank_l, test)
@@ -214,7 +211,7 @@ def compare(ep, samples, bank):
 
 
 def other_episodes(tag, bank, new_v, new_l):
-    """Accuracy on earlier episodes' reviewed lines with the current bank vs. the bank plus new samples."""
+    """이전 회차의 검토 완료 행에서 기존 음성 자료와 새 견본을 추가한 자료의 정확도를 비교한다."""
     results = []
     for job in sorted(show.current().jobs.glob("EP*")):
         if (
@@ -246,11 +243,11 @@ def other_episodes(tag, bank, new_v, new_l):
     return results
 
 
-# ---------- step 3 ----------
+# ---------- 3단계: 임계값 조정 ----------
 
 
 def tune(pairs):
-    """Smallest margin that keeps ≥95 % (auto) / ≥85 % (mid) correct among lines at or above it."""
+    """기준 이상 행의 정확도가 자동 판정 95%, 중간 판정 85% 이상이 되는 최소 점수 차이를 구한다."""
     if len(pairs) < MIN_LINES_FOR_TUNING:
         return None
     ordered = sorted(pairs, key=lambda p: -p[0])
@@ -270,7 +267,7 @@ def tune(pairs):
     return result
 
 
-# ---------- run ----------
+# ---------- 학습 실행 ----------
 
 
 def run(job, force=False):
@@ -283,7 +280,7 @@ def run(job, force=False):
         return {"status": "skipped", "reason": "화자를 확인한 줄이 없어요."}
     bank = base_bank(
         exclude_tag=tag
-    )  # this episode's earlier samples never count as "before"
+    )  # 이번 회차에서 이전에 채택한 견본은 학습 전 점수에서 제외한다.
     accepted, skipped = filter_samples(ep, tag)
     new = accepted
     before, after, base_pairs, new_pairs = compare(ep, new, bank)
@@ -300,7 +297,7 @@ def run(job, force=False):
     saved = bool(new) and (not worse or force)
     if (
         saved
-    ):  # this episode's samples are replaced as a whole, so re-applying gives the same bank
+    ):  # 다시 적용해도 같은 결과가 되도록 이 회차의 견본을 통째로 교체한다.
         entries = [e for e in learned_entries() if not e[2].startswith(tag + ":")]
         entries += [
             (v, show.cast().index(s["code"]), s["source"]) for s, v in zip(new, new_v)
@@ -311,7 +308,7 @@ def run(job, force=False):
             labels=np.array([e[1] for e in entries]),
             sources=np.array([e[2] for e in entries]),
         )
-    # truth bank: reviewed labels per episode, used for tuning across episodes
+    # 회차별 검토 정답을 보관해 여러 회차의 결과로 임계값을 조정한다.
     truth = load(show.voices() / "truth_bank.json", {})
     truth[tag] = {str(n): c for n, c in ep["labels"].items()}
     dump(show.voices() / "truth_bank.json", truth)

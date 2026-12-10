@@ -1,9 +1,8 @@
-"""Target language of a show's dubbing (profile.json "lang"). Spanish (Mexico) is the original; every other step is shared.
+"""작품의 더빙 대상 언어는 profile.json의 lang으로 정한다. 최초 지원 언어는 멕시코 스페인어이며 다른 언어도 같은 처리 단계를 사용한다.
 
-The prompts were written for Mexican Spanish. For another language `adapt()` swaps the language-specific phrases by a
-fixed table and appends an output-language note, so Spanish prompts stay byte-identical (their caches keep working)
-and a new language needs no second copy of every prompt. Rules (style guide, forbidden words, song text, role
-letters) live per language: rules/ for Spanish, rules/<lang>/ for the others.
+adapt()는 고정 대응표로 기존 멕시코 스페인어 프롬프트의 언어별 문구를 바꾸고 출력 언어 안내를 덧붙인다. 스페인어는 바이트 단위로 원문을 유지해
+기존 캐시를 쓰며, 새 언어마다 전체 프롬프트를 복제할 필요가 없다. 스타일 지침·금칙어·노래 문구·역할 코드 문자는 스페인어의 경우 rules/, 다른
+언어는 rules/<lang>/에서 관리한다.
 """
 
 from ct.core.util import ROOT
@@ -28,13 +27,13 @@ LANGS = {
     },
 }
 
-# capital letters a role code may use in any of the languages (MESERO 1, GARÇOM 1, ATENDENTE 2)
+# 지원 언어의 역할 코드에 쓸 수 있는 대문자(예: MESERO 1, GARÇOM 1, ATENDENTE 2)
 UPPER = "A-ZÁÉÍÓÚÑÂÊÔÃÕÇÀÜ"
 LETTER = "ÁÉÍÓÚÑÂÊÔÃÕÇÀÜáéíóúñâêôãõçàü"
 
 _PHRASES = {
     "pt-BR": [
-        # Spanish prompts (longest first)
+        # 스페인어 프롬프트 문구(긴 문구부터)
         ("al español de México", "al portugués de Brasil"),
         ("español de México", "portugués de Brasil"),
         ("al español", "al portugués de Brasil"),
@@ -55,7 +54,7 @@ _PHRASES = {
         ("siempre tú", "siempre você"),
         ("quién habla de usted", 'quién trata a quién de "o senhor/a senhora"'),
         ("¡Wow, esto está bien rico!", "Uau, isso tá muito bom!"),
-        # Korean prompts
+        # 한국어 프롬프트 문구
         ("멕시코 스페인어", "브라질 포르투갈어"),
         ("스페인어", "포르투갈어"),
         ("멕시코", "브라질"),
@@ -76,7 +75,7 @@ compatibilidad: su contenido va en portugués de Brasil. Códigos de rol en MAY�
 
 
 def code(lang=None):
-    """The language asked for, else the current show's (a show without "lang" is Spanish)."""
+    """지정한 언어를 반환한다. 생략하면 현재 작품의 언어를 사용하고 lang이 없으면 스페인어로 처리한다."""
     if lang:
         return lang if lang in LANGS else DEFAULT
     from ct.shows import show
@@ -94,14 +93,14 @@ def rules_dir(lang=None):
 
 
 def swap(text, lang=None):
-    """Only the phrase table (for short texts shown to people or Codex)."""
+    """사람이나 Codex에 보여 줄 짧은 문구에는 대응표의 치환만 적용한다."""
     for old, new in _PHRASES.get(code(lang), []):
         text = text.replace(old, new)
     return text
 
 
 def adapt(text, lang=None):
-    """A prompt written for Mexican Spanish → the same prompt for this language (unchanged for Spanish)."""
+    """멕시코 스페인어용 프롬프트를 대상 언어에 맞춘다. 스페인어는 원문 그대로 반환한다."""
     lang = code(lang)
     if lang == DEFAULT:
         return text
@@ -109,7 +108,7 @@ def adapt(text, lang=None):
 
 
 def ko(lang=None):
-    """Korean name of the language for messages (스페인어 / 포르투갈어)."""
+    """메시지에 표시할 한국어 언어명(스페인어 또는 포르투갈어)."""
     return info(lang)["ko"]
 
 

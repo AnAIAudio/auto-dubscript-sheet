@@ -1,9 +1,7 @@
-"""Readable layout for the delivery workbook, applied AFTER the preservation check passed.
+"""보존 검사를 통과한 납품 시트의 가독성을 개선한다.
 
-Only presentation changes, never a value: column widths, long lines wrapped in the text column, every cell aligned to
-the top, the header row frozen. Done on the sheet XML and styles.xml directly (re-saving with openpyxl could change
-other parts of a customer's template). export.py re-reads the file afterwards and compares numbers, times, speakers
-and text with the template again.
+셀 값은 유지하고 열 너비, 대사 열 자동 줄바꿈, 모든 셀의 위쪽 정렬, 머리글 고정만 적용한다. openpyxl로 다시 저장하면 고객 템플릿의 다른
+부분이 바뀔 수 있어 워크시트 XML과 styles.xml을 직접 편집한다. export.py가 파일을 다시 읽어 번호·시간·화자·대사를 재검증한다.
 """
 
 import copy
@@ -27,7 +25,7 @@ WIDTHS = {
     "E": 80,
 }  # 번호 · 화자 · 시작 · 종료 · 텍스트1
 WRAP = {"E"}
-# order of a worksheet's first children (ECMA-376); <cols> must sit after sheetFormatPr, before sheetData
+# ECMA-376의 워크시트 자식 요소 순서에 따라 <cols>는 sheetFormatPr 뒤, sheetData 앞에 둔다.
 BEFORE_COLS = ["sheetPr", "dimension", "sheetViews", "sheetFormatPr"]
 
 
@@ -43,7 +41,7 @@ def _sheet_part(z):
 
 
 def _styles(data, used):
-    """Clone every style the sheet uses into a top-aligned copy and a wrapped copy; return the new XML + maps."""
+    """시트에서 쓰는 스타일마다 위쪽 정렬본과 줄바꿈 적용본을 복제하고 새 XML과 대응표를 반환한다."""
     root = etree.fromstring(data)
     xfs = root.find(Q + "cellXfs")
     base = list(xfs)
@@ -74,7 +72,7 @@ def _sheet(data, top, wrap):
         col = "".join(ch for ch in cell.get("r") if ch.isalpha())
         s = int(cell.get("s", "0"))
         cell.set("s", str((wrap if col in WRAP else top)[s]))
-    # frozen header row
+    # 머리글 행 고정
     views = root.find(Q + "sheetViews")
     if views is None:
         views = etree.Element(Q + "sheetViews")
@@ -94,7 +92,7 @@ def _sheet(data, top, wrap):
             state="frozen",
         ),
     )
-    # column widths
+    # 열 너비
     old = root.find(Q + "cols")
     if old is not None:
         root.remove(old)
@@ -114,7 +112,7 @@ def _sheet(data, top, wrap):
 
 
 def tidy(path):
-    """Rewrite `path` in place with the readable layout. Returns what was changed."""
+    """지정한 path의 파일에 읽기 편한 서식을 적용하고 변경 내역을 반환한다."""
     path = Path(path)
     with ZipFile(path) as z:
         part = _sheet_part(z)

@@ -1,10 +1,8 @@
-"""Step 8 · independent cross-check of uncertain speakers by ear (Gemini, free tier).
+"""8단계. 음성 판정이 불확실한 화자를 Gemini 무료 API로 독립적으로 교차 검증한다.
 
-For every uncertain row (voice level mid/low) we send Gemini one scene of real audio (≤ 60 s),
-reference audio of the four cast voices, and the rows of that scene. Rows the voice step is sure
-about are given as anchors ("this line is SUNNY"); the uncertain rows are asked blind — Gemini does
-not see our guesses, so its answer is independent evidence.
-Company approval for sending episode audio to the free Gemini API: confirmed by 부장님 2026-11-26.
+신뢰도가 중간·낮음인 행이 있는 장면마다 최대 60초의 실제 오디오, 출연자 네 명의 참조 음성, 장면 대사를 전송한다. 음성 판정이 확실한 행은 ‘이
+대사는 SUNNY’와 같이 기준으로 제공하되, 확인할 행의 기존 추정값은 감춰 별도로 판단하게 한다.
+회차 오디오의 무료 Gemini API 전송에 대한 사내 승인은 2026-11-26 부장님이 확인했다.
 """
 
 import base64
@@ -23,18 +21,18 @@ from ct.shows import show
 MODEL = os.environ.get("AUTO_DUBSCRIPT_SHEET_GEMINI_MODEL") or os.environ.get(
     "JWTOOL_GEMINI_MODEL", "gemini-3-flash-preview"
 )
-# 2026-11-26 free tier: 2.5 Flash closed to new accounts; 3.5–3.8 Flash overloaded (503); 3.1 Flash Lite answers
-# fast but scored 8/19 on the truth rows (no gain).
+# 2026-11-26 무료 요금제 기준 2.5 Flash는 신규 계정 사용이 막혔고 3.5~3.8 Flash는 과부하(503)였다. 3.1 Flash Lite는
+# 응답이 빠르지만 정답 행에서 19개 중 8개만 맞혀 개선 효과가 없었다.
 SCENE_MAX_MS = 60_000
 LEAD_MS = 3_000
 REF_CLIPS = 2
 LIMITS = {
     "rpm": 8,
     "rpd": 20,
-}  # free tier for gemini-3-flash: 20 requests/day/model (measured 2026-11-27)
+}  # gemini-3-flash 무료 한도는 모델별 하루 20회였다(2026-11-27 측정).
 LEDGER = Path.home() / ".jwtool" / "gemini_usage.json"
 PROMPT_VERSION = 1
-THINKING = "low"  # default thinking took ~5 min and 10k thought tokens per scene
+THINKING = "low"  # 기본 추론 설정은 장면당 약 5분과 추론 토큰 1만 개를 사용했다.
 
 
 def schema():
@@ -82,7 +80,7 @@ class GeminiQuota(RuntimeError):
 
 
 def references(job_of_enrolment, log=print):
-    """One reference file per cast member: the longest confirmed enrolment clips joined together."""
+    """확인된 등록 클립 중 긴 클립부터 이어 붙여 출연자별 참조 파일을 하나씩 만든다."""
     folder = show.voices() / "refs"
     folder.mkdir(exist_ok=True)
     clips = {c["id"]: c for c in load(show.voices() / "candidates.json")["clips"]}
@@ -117,7 +115,7 @@ def references(job_of_enrolment, log=print):
 
 
 def scenes(rows, speakers):
-    """Group uncertain rows into ≤60 s scenes; every row inside a scene is either an anchor or a question."""
+    """불확실한 행을 최대 60초 장면으로 묶는다. 장면 안의 각 행은 판정 기준 또는 확인 대상이다."""
     level = {s["n"]: s["level"] for s in speakers}
     ordered = sorted(rows, key=lambda r: r["start_ms"])
     result, i = [], 0
@@ -133,10 +131,10 @@ def scenes(rows, speakers):
         ):
             members.append(ordered[j])
             j += 1
-        if not members:  # a single row longer than a scene
+        if not members:  # 행 하나가 장면 최대 길이보다 긴 경우
             members, j = [ordered[i]], i + 1
         end = max(r["end_ms"] + r["offset_ms"] for r in members) + 1000
-        # anchors just before the first question help orientation
+        # 첫 질문 직전의 확실한 대사를 포함해 장면의 문맥을 제공한다.
         before = [
             r
             for r in ordered[max(0, i - 3) : i]
@@ -230,7 +228,7 @@ def ask_scene(
 def generate(
     parts, schema, key, session=requests, sleep=time.sleep, log=print, thinking=THINKING
 ):
-    """One Gemini call with JSON output; retries 429/5xx/network errors, raises GeminiQuota on the daily limit."""
+    """Gemini를 한 번 호출해 JSON을 받는다. 429·5xx·네트워크 오류는 재시도하고 일일 한도 초과 시 GeminiQuota를 발생시킨다."""
     body = {
         "contents": [{"role": "user", "parts": parts}],
         "generationConfig": {

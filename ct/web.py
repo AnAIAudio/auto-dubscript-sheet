@@ -1,4 +1,4 @@
-"""Start the web application with python -m ct.web."""
+"""python -m ct.web으로 웹 애플리케이션을 시작한다."""
 
 from ct.ui.routes import app
 

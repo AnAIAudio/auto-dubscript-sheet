@@ -31,7 +31,7 @@ def test_briefing_is_cached_short_and_goes_into_the_prompt(temp_show, tmp_path):
     assert len(calls) == 1 and first == again
     assert (
         len(first["briefing"]["notes_es"]) == briefing.MAX_NOTES
-    )  # long notes are cut
+    )  # 긴 참고 사항은 잘라낸다.
     block = briefing.prompt_block(first)
     assert (
         "VENDEDOR 1" in block and "tteokbokki" in block and "Mercado central" in block

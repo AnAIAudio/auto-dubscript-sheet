@@ -1,9 +1,7 @@
-"""견본 고르기: lines offered to the reviewer as voice samples. They keep only the ones they are sure of.
+"""검토자에게 음성 견본 후보를 제시하고 화자를 확신하는 행만 남긴다.
 
-A good sample: one cast member speaking alone for ≥1.5 s, from different scenes, about the same number
-per person. Half the offers are lines the tool is unsure about (those teach the most once a person
-vouches for them), half are spread over the episode so every place and mood is covered.
-Skipped offers ("not sure") are remembered and never offered again for that episode.
+한 사람이 1.5초 이상 혼자 말한 구간을 서로 다른 장면에서 출연자별로 비슷한 수만큼 고른다. 절반은 사람이 확인하면 학습 효과가 큰 불확실한 행으로
+채우고, 나머지는 장소와 분위기를 고루 담도록 회차 전반에 분산한다. ‘확실하지 않음’으로 건너뛴 후보는 해당 회차에서 다시 제시하지 않는다.
 """
 
 from pathlib import Path
@@ -14,7 +12,7 @@ from ct.shows import show
 
 PER_PERSON = 8
 MIN_MS = 1500
-SCENE_MS = 120_000  # at most one offer per person per 2-minute stretch
+SCENE_MS = 120_000  # 2분 구간마다 한 사람당 최대 한 건을 제시한다.
 
 
 def candidates(job, per_person=PER_PERSON):
@@ -82,17 +80,17 @@ def candidates(job, per_person=PER_PERSON):
             take(r)
         step = max(
             1, len(sure) // max(1, want)
-        )  # spread the rest evenly over the episode
+        )  # 나머지 견본은 회차 전체에 고르게 분산한다.
         for r in sure[::step] + sure:
             take(r)
-        for r in unsure:  # not enough sure lines: fill with unsure ones
+        for r in unsure:  # 확실한 행이 부족하면 불확실한 행으로 채운다.
             take(r)
         offers += picked
     return sorted(offers, key=lambda r: r["n"])
 
 
 def items(job):
-    """Offers in the review screen's item shape."""
+    """검토 화면의 항목 형식으로 견본 후보를 반환한다."""
     job = Path(job)
     by_n = {r["n"]: r for r in load(job / "final.json")["rows"]}
     tpl = {t["n"]: t for t in load(job / "template_rows.json")}
@@ -102,7 +100,7 @@ def items(job):
         row = by_n[o["n"]]
         c = corrections.get(
             o["n"], {}
-        )  # keep an earlier correction of this line when it becomes a sample
+        )  # 기존에 수정한 행이 견본으로 채택되어도 수정 사항을 유지한다.
         out.append(
             {
                 "n": o["n"],

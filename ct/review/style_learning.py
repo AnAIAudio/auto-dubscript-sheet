@@ -1,7 +1,6 @@
-"""Turn a reviewer's Spanish text corrections into proposed style rules (Claude CLI, subscription).
-
-Claude only proposes; a person presses "적용" on the screen and the rule is appended to
-shows/<slug>/style.md under "Aprendido de revisiones". The next episode's translation prompt includes it.
+"""검토자가 고친 스페인어 대사에서 Claude CLI(구독 인증)로 말투 규칙을 제안한다.
+사람이 화면에서 ‘적용’을 눌러야 shows/<slug>/style.md의 ‘Aprendido de revisiones’에 규칙을 추가한다. 다음 회차
+번역 프롬프트에 이 규칙이 포함된다.
 """
 
 import hashlib

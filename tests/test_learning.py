@@ -9,8 +9,9 @@ CAST = ("SUNNY", "MJ", "TOTO", "SY")
 
 
 def make_world(tmp_path, monkeypatch, wrong_label_n=None, lines=200, seed=4):
-    """Synthetic voices: 4 clear speakers, an episode with `lines` rows, a review of every 2nd row,
-    and every 4th row marked as a sample."""
+    """합성 음성으로 네 화자가 뚜렷한 lines개 행의 회차를 만든다.
+    두 행마다 한 번 검토하고 네 행마다 한 번 견본으로 표시한다.
+    """
     rng = np.random.default_rng(seed)
     voices = show.voices()
     voices.mkdir(parents=True)
@@ -77,14 +78,14 @@ def test_filter_trusts_samples_and_skips_only_bad_sound(
     job, truth = make_world(tmp_path, monkeypatch, wrong_label_n=3)
     ep = learning.episode_data(job)
     assert ep["samples"] == {i + 1 for i in range(0, 200, 4)} | {3}
-    assert len(ep["labels"]) == 100  # exam: every reviewed line
+    assert len(ep["labels"]) == 100  # 검토한 모든 행을 평가에 쓴다.
     accepted, skipped = learning.filter_samples(ep, "EP07")
     assert any(
         s["n"] == 1 and "1초 미만" in s["reason"] for s in skipped
-    )  # row 1 has 0.6 s of speech
+    )  # 1행의 발화 길이는 0.6초다.
     assert {a["n"] for a in accepted} | {s["n"] for s in skipped} == ep["samples"]
-    wrong = next(a for a in accepted if a["n"] == 3)  # the reviewer is trusted…
-    assert wrong["tool_confused"]  # …but the screen shows it
+    wrong = next(a for a in accepted if a["n"] == 3)  # 검토자의 화자 판정을 신뢰한다.
+    assert wrong["tool_confused"]  # 그래도 도구가 다른 화자를 추정했다는 사실은 화면에 표시한다.
 
 
 def test_run_saves_samples_is_idempotent_and_can_be_forced(
@@ -98,7 +99,7 @@ def test_run_saves_samples_is_idempotent_and_can_be_forced(
     assert report["accuracy_after"] >= report["accuracy_before"]
     saved = np.load(show.voices() / "learned.npz")
     assert set(saved["sources"]) == {a["source"] for a in report["accepted"]}
-    again = learning.run(job)  # re-applying is idempotent
+    again = learning.run(job)  # 다시 반영해도 결과가 같다.
     assert again["new_samples"] == report["new_samples"]
     assert (
         len(np.load(show.voices() / "learned.npz")["sources"]) == report["new_samples"]
@@ -107,7 +108,7 @@ def test_run_saves_samples_is_idempotent_and_can_be_forced(
     assert load(show.voices() / "truth_bank.json")["EP07"]
     monkeypatch.setattr(
         learning, "compare", lambda *a: (0.9, 0.5, [], [])
-    )  # pretend the test got worse
+    )  # 평가 점수가 떨어진 상황을 가정한다.
     assert learning.run(job)["status"] == "not_saved"
     forced = learning.run(job, force=True)
     assert forced["status"] == "saved" and forced["forced"]
@@ -129,7 +130,7 @@ def test_tune_finds_margin_that_keeps_auto_lines_accurate():
     ]
     result = learning.tune(pairs)
     assert result and 0.15 <= result["auto_margin"] <= 0.35
-    assert learning.tune(pairs[:10]) is None  # too few lines: keep defaults
+    assert learning.tune(pairs[:10]) is None  # 행이 부족하면 기존 기본값을 유지한다.
 
 
 def test_style_suggestions_need_three_edits_and_apply_appends(

@@ -1,18 +1,14 @@
-"""Step 8-2 · speaker critic: re-read uncertain lines scene by scene and look ONLY for speaker contradictions.
+"""8-2단계. 불확실한 대사를 장면별로 다시 읽어 화자 모순을 검토한다.
 
-Two narrow calls, as in critic/verifier translation systems (one class of error per critic, then a check):
-1. Find      per scene (~50 lines): which uncertain lines contradict the dialogue — someone calls the listener
-             by the speaker's own name, says 형 to a younger member, answers their own question, refers to
-             themself in the third person, a reply that only makes sense from another person.
-2. Verify    a second call looks at each claim with its few surrounding lines and accepts or rejects it.
-Use          accepted claims become priority-1 "check" lines; the speaker is NOT changed (change=True would).
-Measured (2026-11-29, caption labels hidden as the answer key): test episode 0 changes, 2 of 4 flagged caption lines
-really wrong; test episode 1 change (wrong), 1 of 2 flagged really wrong. Text alone rarely shows who spoke, so this
-step is OFF by default (ct.pipeline.run --critic) and never changes speakers by default. Its best signal: one sentence
-split over two lines with different speakers.
-Never touched: lines settled by a burned-in caption, and lines where a sure voice match agrees.
-
-jobs/<show>/EPxx/critic/ (cached per scene), critic_report.json.
+1. 탐지: 약 50행씩 살피며 상대방을 화자 자신의 이름으로 부르거나, 어린 사람에게 ‘형’이라 하거나, 자신의 질문에 대답하거나, 자신을 3인칭으로
+지칭하는 등 다른 사람이 말해야 자연스러운 행을 찾는다.
+2. 검증: 별도 호출로 주변 대사와 함께 각 지적의 타당성을 판단한다. 채택한 지적은 우선순위 1로 표시한다. change=True일 때만 화자를
+바꾼다.
+2026-11-29 자막 정답을 숨긴 평가에서 한 회차는 화자 변경 0건, 지적한 자막 행 4개 중 실제 오류 2개였다. 다른 회차는 변경 1건이 오답이고
+지적한 2개 중 1개가 실제 오류였다. 문장 하나가 서로 다른 화자의 두 행으로 나뉜 경우가 가장 유용한 단서였다. 텍스트만으로 화자를 식별하기 어려워
+기본값은 꺼짐이며 ct.pipeline.run --critic으로 켠다.
+이름표 자막으로 확정됐거나 신뢰도 높은 음성 판정과 일치하는 행은 그대로 둔다. 장면별 결과는 jobs/<show>/EPxx/critic/에 캐시하고
+critic_report.json에 보고한다.
 """
 
 import hashlib
@@ -147,7 +143,7 @@ def _evidence(row):
 
 
 def targets(final, hidden=()):
-    """Lines the critic may question. hidden: lines whose caption evidence is withheld (evaluation only)."""
+    """화자 검토 대상이 될 수 있는 행을 구한다. hidden은 평가 목적으로 자막 근거를 숨긴 행이다."""
     out = []
     for row in final:
         if not row["speaker"]:
@@ -215,7 +211,7 @@ def run(
     apply=True,
     change=False,
 ):
-    """Returns (final with changes applied, report)."""
+    """(채택한 변경을 반영한 최종 행, 보고서)를 반환한다."""
     job = Path(job)
     folder = job / "critic"
     folder.mkdir(parents=True, exist_ok=True)
