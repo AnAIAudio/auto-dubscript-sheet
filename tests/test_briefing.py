@@ -1,4 +1,4 @@
-from ct import briefing
+from ct.translation import briefing
 
 
 def fake_answer(**over):

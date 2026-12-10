@@ -1,7 +1,9 @@
 from openpyxl import load_workbook
 
-from ct import export, inputs, timing
-from ct.timecode import format_ms
+from ct.pipeline import inputs
+from ct.transcription import timing
+from ct.transcription.timecode import format_ms
+from ct.workbooks import export
 from tests.test_steps_1_3 import make_template
 
 

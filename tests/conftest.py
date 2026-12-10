@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from ct import show
+from ct.shows import show
 
 HERE = Path(__file__).parent
 

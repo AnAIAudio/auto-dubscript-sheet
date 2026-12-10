@@ -1,6 +1,6 @@
 """Korean script (대본) with speakers, no times → text and speaker per row."""
 
-from ct import script_ko
+from ct.transcription import script_ko
 
 CAST = [{"code": "S.J", "name_ko": "김성주", "aliases": ["성주 씨"]}, {"code": "H.C", "name_ko": "김희철", "aliases": []},
         {"code": "G", "name_ko": "김건", "aliases": []}, {"code": "D.R", "name_ko": "김동록", "aliases": []},

@@ -1,5 +1,5 @@
-from ct import truth
-from ct.util import dump
+from ct.core.util import dump
+from ct.speakers import truth
 
 
 def rows(n=200):

@@ -1,4 +1,5 @@
-from ct import review_list, translation_critic
+from ct.review import review_list
+from ct.translation import translation_critic
 
 
 def row(n, es, ko="여기는 깨끗해요", speaker="SUNNY"):

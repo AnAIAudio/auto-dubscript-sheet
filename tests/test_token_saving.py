@@ -2,7 +2,9 @@
 
 import json
 
-from ct import agent, claude_cli, translate
+from ct.services import claude_cli
+from ct.shows import agent
+from ct.translation import translate
 
 
 def test_reason_and_fix_are_optional():

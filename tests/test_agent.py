@@ -5,7 +5,9 @@ import numpy as np
 import pytest
 from openpyxl import Workbook
 
-from ct import agent, enroll, rules, show, speaker
+from ct.shows import agent, show
+from ct.speakers import enroll, speaker
+from ct.translation import rules
 
 
 @pytest.fixture
@@ -134,7 +136,7 @@ def test_conflicts_and_domains():
 
 
 def test_research_tools_are_limited():
-    from ct import claude_cli
+    from ct.services import claude_cli
     with pytest.raises(ValueError):
         claude_cli.ask("x", {}, tools=("Bash",))
 
@@ -202,7 +204,7 @@ def test_worker_threads_see_the_process_show(temp_show):
     from concurrent.futures import ThreadPoolExecutor
     with ThreadPoolExecutor(1) as pool:
         assert pool.submit(lambda: show._process["slug"]).result() != "test-show"   # request-only: not seen by threads
-    show.use("test-show", process=True)                                          # what ct.run does
+    show.use("test-show", process=True)                                          # what ct.pipeline.run does
     with ThreadPoolExecutor(1) as pool:
         assert pool.submit(lambda: show.current().slug).result() == "test-show"
 

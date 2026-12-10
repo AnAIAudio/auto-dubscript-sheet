@@ -1,4 +1,5 @@
-from ct import inputs, rows_from_audio
+from ct.pipeline import inputs
+from ct.transcription import rows_from_audio
 
 
 def asr(words_by_segment):

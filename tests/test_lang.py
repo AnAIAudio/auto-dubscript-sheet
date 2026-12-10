@@ -1,7 +1,8 @@
 """Brazilian Portuguese shows (2026-11-30): same pipeline, only the target language differs."""
 import json
 
-from ct import agent, lang, rules, show, translate, translation_critic
+from ct.shows import agent, show
+from ct.translation import lang, rules, translate, translation_critic
 
 
 def _pt(frozen_cards):

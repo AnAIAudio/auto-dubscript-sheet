@@ -1,6 +1,7 @@
 import numpy as np
 
-from ct import captions, review_list
+from ct.media import captions
+from ct.review import review_list
 
 
 def line(text, y=0.1, conf=0.9):
@@ -75,7 +76,7 @@ def test_caption_confirmed_lines_skip_the_voice_check():
 
 
 def test_a_tag_that_fits_two_people_is_not_trusted(monkeypatch):
-    from ct import show
+    from ct.shows import show
     fake = type("S", (), {"aliases": {"SUNNY": ("써니", "한별이"), "S.Y": ("이서연", "별이")}, "roles": {}})()
     monkeypatch.setattr(show, "current", lambda: fake)
     assert captions.identify("별이") == "S.Y"            # exact wins over a close match

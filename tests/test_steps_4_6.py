@@ -1,8 +1,9 @@
 import numpy as np
 
-from ct import attach, speaker
-from ct.timecode import format_ms
-from ct.voice import window
+from ct.speakers import speaker
+from ct.speakers.voice import window
+from ct.transcription import attach
+from ct.transcription.timecode import format_ms
 
 
 def make_rows(times, texts=None):

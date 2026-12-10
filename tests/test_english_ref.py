@@ -1,4 +1,4 @@
-from ct import english_ref
+from ct.transcription import english_ref
 
 
 def test_english_words_go_to_the_row_they_fall_in():

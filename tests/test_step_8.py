@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from ct import crosscheck_gemini as g
+from ct.speakers import crosscheck_gemini as g
 
 
 def rows_and_levels(levels):

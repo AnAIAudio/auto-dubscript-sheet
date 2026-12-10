@@ -1,4 +1,4 @@
-from ct import web
+from ct.ui import routes as web
 
 
 def test_episode_number_from_file_names():
@@ -49,7 +49,7 @@ def test_spanish_sheet_is_a_draft_not_the_template(tmp_path):
 
 def test_steps_switched_off_on_the_page_reach_the_next_run(tmp_path, monkeypatch):
     from types import SimpleNamespace
-    from ct.util import dump, load
+    from ct.core.util import dump, load
     folder = tmp_path / "EP01"
     folder.mkdir()
     dump(folder / "web_state.json", {"status": "done"})

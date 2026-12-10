@@ -1,7 +1,7 @@
 import pytest
 
-from ct import audio
-from ct.util import ffmpeg, load
+from ct.core.util import ffmpeg, load
+from ct.media import audio
 
 
 @pytest.fixture(scope="module")

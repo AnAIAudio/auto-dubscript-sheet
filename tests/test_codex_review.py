@@ -1,7 +1,7 @@
 from openpyxl import Workbook, load_workbook
 
-from ct import codex_review, review_apply
-from ct.util import dump
+from ct.core.util import dump
+from ct.review import codex_review, review_apply
 
 
 def make_job(tmp_path):

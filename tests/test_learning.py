@@ -1,8 +1,9 @@
 import numpy as np
 import pytest
 
-from ct import learning, show, style_learning
-from ct.util import dump, load
+from ct.core.util import dump, load
+from ct.review import learning, style_learning
+from ct.shows import show
 
 
 CAST = ("SUNNY", "MJ", "TOTO", "SY")

@@ -1,4 +1,4 @@
-from ct import speaker_critic
+from ct.speakers import speaker_critic
 
 
 def row(n, speaker, guess, level, flags=(), ko="응"):

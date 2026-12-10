@@ -1,4 +1,5 @@
-from ct import claude_cli, translate
+from ct.services import claude_cli
+from ct.translation import translate
 
 
 def make_inputs(count=5):

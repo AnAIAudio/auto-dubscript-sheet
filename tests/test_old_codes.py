@@ -1,6 +1,6 @@
 """Codes renamed earlier (MJ → M.J) stay valid for checking episodes made before the rename."""
 
-from ct import show
+from ct.shows import show
 
 
 def _show(profile):

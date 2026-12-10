@@ -1,8 +1,11 @@
 import pytest
 from openpyxl import load_workbook
 
-from ct import export, inputs, review_list, rules
-from ct.timecode import format_ms
+from ct.pipeline import inputs
+from ct.review import review_list
+from ct.transcription.timecode import format_ms
+from ct.translation import rules
+from ct.workbooks import export
 from tests.test_steps_1_3 import make_template
 
 
@@ -97,7 +100,8 @@ def test_lowercase_vaya_exclamation_and_ustedes():
 
 
 def test_codes_in_lines_and_untranslated_lines_are_errors(temp_show, monkeypatch):
-    from ct import rules, show
+    from ct.shows import show
+    from ct.translation import rules
     profile = show.current().profile
     profile["cast"][1]["code"] = "M.J"
     monkeypatch.setattr(rules, "compiled", lambda: rules._compiled.__wrapped__(show.current().slug, ()))
@@ -110,7 +114,7 @@ def test_codes_in_lines_and_untranslated_lines_are_errors(temp_show, monkeypatch
 
 
 def test_foreign_words_left_in_a_line_are_errors(temp_show):
-    from ct import rules
+    from ct.translation import rules
     found = [i["message"] for i in rules.check_row({"n": 1, "speaker": "SUNNY", "es": "¡Teşekkür ederim! Ok, thank you."})]
     assert any("Teşekkür ederim" in m for m in found) and any("Thank you" in m for m in found)
     assert not any("'Teşekkür'" in m for m in found)                    # the longer phrase is reported once
@@ -118,7 +122,7 @@ def test_foreign_words_left_in_a_line_are_errors(temp_show):
 
 
 def test_priority_one_is_capped_at_twenty_riskiest_open_lines(temp_show):
-    from ct import review_list
+    from ct.review import review_list
     rows = [{"n": n, "speaker": "SUNNY", "es": "Hola", "ko": "안녕", "en": "", "flags": ["caption_disagrees"],
              "voice_guess": "SUNNY", "voice_level": "auto", "caption": "자막 색: TOTO"} for n in range(1, 31)]
     rows.append({"n": 31, "speaker": "", "es": "(Canción de fondo)", "ko": "", "en": "", "flags": [], "voice_guess": "",
@@ -134,14 +138,14 @@ def test_priority_one_is_capped_at_twenty_riskiest_open_lines(temp_show):
 
 
 def test_caption_only_lines_have_no_speaker():
-    from ct import rules
+    from ct.translation import rules
     assert rules.caption_only("(Día 1)") and rules.caption_only("(Lunes), (Seúl)")
     assert not rules.caption_only("(A la mañana siguiente), ¡Vamos!") and not rules.caption_only("Hola")
     assert rules.valid_speaker("", "(Día 1)") and not rules.valid_speaker("", "Hola")
 
 
 def test_on_screen_text_does_not_count_for_length():
-    from ct import rules
+    from ct.translation import rules
     assert rules.spoken("(A la mañana siguiente), ¡Vamos!") == "¡Vamos!"
     assert rules.spoken("(Día 1)") == ""
     assert rules.caption_prefix("(A), (B), Hola") == ("(A), (B), ", "Hola")

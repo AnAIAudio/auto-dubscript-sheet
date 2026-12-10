@@ -4,7 +4,8 @@ import boto3
 import pytest
 from botocore.stub import Stubber
 
-from ct import captions, claude_cli, keys, setup
+from ct.media import captions
+from ct.services import claude_cli, keys, setup
 
 
 @pytest.fixture

@@ -1,9 +1,11 @@
 import pytest
 from openpyxl import Workbook
 
-from ct import asr_groq, audio, inputs
-from ct.timecode import format_ms, is_comma_text, parse
-from ct.util import ffmpeg, media_duration_ms
+from ct.core.util import ffmpeg, media_duration_ms
+from ct.media import audio
+from ct.pipeline import inputs
+from ct.transcription import asr_groq
+from ct.transcription.timecode import format_ms, is_comma_text, parse
 
 
 # ---------- helpers ----------

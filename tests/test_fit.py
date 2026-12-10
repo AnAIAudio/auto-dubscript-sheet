@@ -1,6 +1,7 @@
 import json
 
-from ct import fit, review_list
+from ct.review import review_list
+from ct.translation import fit
 
 LONG = "Bueno, entonces vamos a ir todos juntos."          # 40 chars
 
