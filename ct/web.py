@@ -1,9 +1,10 @@
-"""Local web screen for the pipeline:  uv run --locked python -m ct.web  →  http://127.0.0.1:8790
+"""Local web screen for the pipeline:  docker compose up  →  http://127.0.0.1:8790
 
 One flow only: drop files → the engine (ct.run) runs in the background → download + review.
 The screen never re-implements a pipeline step; it starts ct.run and reads its log and outputs.
 """
 
+import io
 import json
 import re
 import shutil
@@ -11,16 +12,21 @@ import subprocess
 import sys
 import threading
 import time
+import zipfile
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import agent, claude_cli, codex_review, keys, learning, review_apply, samples, style_learning
+from . import agent, codex_review, learning, review_apply, samples, style_learning
 from .util import JOBS, ROOT, dump, load
 from . import lang, show
+
+from .container_runtime import prepare_data
+
+prepare_data()
 
 STATIC = Path(__file__).parent / "web_static"
 VIDEO = {".mp4", ".mov", ".mkv", ".m4v"}
@@ -239,6 +245,11 @@ threading.Thread(target=_worker, daemon=True).start()
 
 # ---------- API ----------
 
+@app.get("/healthz")
+def health():
+    return {"status": "ok"}
+
+
 @app.get("/", response_class=HTMLResponse)
 def index():
     # file times as version: after an update the browser loads the new script, never a cached old one
@@ -274,17 +285,8 @@ def design():
 def status():
     now = time.time()
     if now - _status_cache.get("t", 0) > 300:
-        from .setup import check_gemini, check_groq
-        services = {}
-        for name, check in (("groq", check_groq), ("gemini", check_gemini)):
-            key = keys.get(name)
-            ok, detail = check(key) if key else (False, "키 없음 (uv run --locked python -m ct.setup)")
-            services[name] = {"ok": ok, "detail": detail}
-        try:
-            services["claude"] = {"ok": True, "detail": Path(claude_cli.executable()).parts[-6]}
-        except RuntimeError as error:
-            services["claude"] = {"ok": False, "detail": str(error)}
-        _status_cache.update(t=now, services=services)
+        from .setup import service_status
+        _status_cache.update(t=now, services=service_status())
     shows, jobs = [], []
     for slug in show.all_slugs():
         current = show.get(slug)
@@ -476,8 +478,22 @@ def codex_export(slug: str, ep: int):
         folder = codex_review.export(job_dir(slug, ep), ep)
     except ValueError as error:
         raise HTTPException(400, str(error))
-    subprocess.run(["open", str(folder)], check=False)        # show the folder in Finder (this Mac only)
     return {"folder": str(folder), "files": sorted(p.name for p in folder.iterdir() if not p.name.startswith("."))}
+
+
+@app.get("/api/jobs/{slug}/{ep}/codex/archive")
+def codex_archive(slug: str, ep: int):
+    job_dir(slug, ep)
+    folder = codex_review.export_folder(slug, ep)
+    if not folder.is_dir():
+        raise HTTPException(404, "검수 파일을 먼저 생성하세요.")
+    output = io.BytesIO()
+    with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        for path in sorted(folder.iterdir()):
+            if path.is_file() and not path.name.startswith("."):
+                archive.write(path, path.name)
+    return Response(output.getvalue(), media_type="application/zip",
+                    headers={"Content-Disposition": f'attachment; filename="review_EP{ep:02d}.zip"'})
 
 
 @app.post("/api/jobs/{slug}/{ep}/codex/import")
@@ -672,9 +688,7 @@ _resume_drafts()
 
 def main():
     import uvicorn
-    import webbrowser
-    threading.Timer(1.5, lambda: webbrowser.open("http://127.0.0.1:8790")).start()
-    uvicorn.run(app, host="127.0.0.1", port=8790, log_level="warning")
+    uvicorn.run(app, host="0.0.0.0", port=8790, log_level="warning")
 
 
 if __name__ == "__main__":

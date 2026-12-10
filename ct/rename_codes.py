@@ -1,6 +1,6 @@
 """Rename speaker codes of a show for its future episodes (e.g. MJ → M.J).
 
-    uv run --locked python -m ct.rename_codes sample-show MJ=M.J SY=S.Y
+    docker compose exec app python -m ct.rename_codes sample-show MJ=M.J SY=S.Y
 
 Rewrites the show card (profile.json, style.md) and the voice bank (voices/: JSON keys and values, .npz label arrays,
 refs/<code>.flac). A copy of the voice bank and card is kept first in shows/<slug>/backup_codes_<time>/.

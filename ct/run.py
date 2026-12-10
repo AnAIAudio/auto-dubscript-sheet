@@ -1,8 +1,8 @@
 """Run the pipeline for one episode. Each step caches its output under jobs/EPxx/, so reruns resume.
 
-    uv run --locked python -m ct.run --show <작품> --ep 2 --video 영상.mp4 --template 템플릿.xlsx --en-srt 영어자막.srt
-    uv run --locked python -m ct.run --ep 2 ... --until asr         # stop after a step (inputs | audio | asr | attach | speaker | translate)
-    uv run --locked python -m ct.run --ep 2 ... --gemini            # also cross-check uncertain speakers with Gemini (slow)
+    docker compose exec app python -m ct.run --show <작품> --ep 2 --video 영상.mp4 --template 템플릿.xlsx --en-srt 영어자막.srt
+    docker compose exec app python -m ct.run --ep 2 ... --until asr         # stop after a step (inputs | audio | asr | attach | speaker | translate)
+    docker compose exec app python -m ct.run --ep 2 ... --gemini            # also cross-check uncertain speakers with Gemini (slow)
 """
 
 import argparse
@@ -20,12 +20,15 @@ from . import (emotion, fit, sound_cues, script_ko, asr_groq, attach, audio, bri
                rows_from_audio, rules, speaker, speaker_critic, timing, translate,
                translation_critic)
 from .util import dump, load
+from .container_runtime import prepare_data
 from . import show
 
 STEPS = ("inputs", "audio", "asr", "attach", "speaker", "translate", "all")
 
 
 def main(argv=None):
+    prepare_data()
+
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--show", required=True, help="작품 (shows/<이름>)")
     parser.add_argument("--ep", type=int, required=True, help="회차 번호 (예: 2)")

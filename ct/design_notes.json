@@ -39,7 +39,7 @@
      "id": "asr",
      "title": "한국어 받아쓰기 (Groq Whisper)",
      "what": "회차 오디오를 겹치는 조각으로 나눠 한국어로 받아써요.",
-     "how": "whisper-large-v3, 16kHz 모노 FLAC 조각. 무료 한도(분당·시간당·하루)를 Mac 전체에서 하나의 장부로 관리.",
+     "how": "whisper-large-v3, 16kHz 모노 FLAC 조각. 무료 한도(분당·시간당·하루)를 컨테이너의 데이터 볼륨에서 하나의 장부로 관리.",
      "why": "한도에 걸리기 전에 스스로 속도를 늦춰요. 출연자 이름을 힌트로 줘서 이름 받아쓰기가 정확해요.",
      "where": "ct/asr_groq.py"
     },
@@ -87,7 +87,7 @@
      "title": "화면 자막으로 화자 확인",
      "star": true,
      "what": "예능 자막의 '이름 ⟋ 대사'와 출연자별 자막 색을 읽어 화자를 확인해요.",
-     "how": "줄마다 두 장면을 잘라 macOS Vision으로 글자 인식(로컬·무료). 색↔사람 표는 회차마다 새로 학습.",
+     "how": "줄마다 두 장면을 잘라 Tesseract으로 글자 인식(로컬·무료). 색↔사람 표는 회차마다 새로 학습.",
      "why": "자막 뒤의 글이 이 줄의 말과 맞을 때만 인정해요. 앞 줄에서 남은 이름표에 속지 않아요.",
      "where": "ct/captions.py"
     },
@@ -240,11 +240,11 @@
    "items": [
     {
      "id": "dataflow",
-     "title": "외부로 나가는 것 최소화 (영상은 안 나가요)",
+     "title": "영상 저장 위치와 AI 서비스 전송 범위",
      "star": true,
-     "what": "영상 파일 자체는 어떤 외부 서비스에도 올리지 않아요. 밖으로 나가는 건 단계마다 필요한 최소한뿐이에요.",
-     "how": "Groq ← 회차 오디오 조각(소리만, 받아쓰기용) · Claude ← 한국어 받아쓰기·스페인어 대사 글 · Gemini ← 선택 기능일 때만 장면 오디오. 화면 자막 읽기(macOS Vision), 목소리 지문(ECAPA), 소리 단서(PANNs), 오디오 추출(ffmpeg)은 전부 이 맥 안에서만.",
-     "why": "공개 인터넷 변환 사이트에 회사 영상을 올리지 않아도 되도록 대사 트랙 추출까지 툴 안에서 해요. 키는 키체인에만, 회사 업무 권한 승인 범위 안에서 사용 (Gemini 오디오 전송은 부장님 승인 2026-11-26).",
+     "what": "업로드한 원본 영상은 컨테이너의 데이터 볼륨에 저장해요. AI 서비스에는 단계별 오디오 조각이나 대사만 보내요.",
+     "how": "Groq ← 회차 오디오 조각(소리만, 받아쓰기용) · Claude ← 한국어 받아쓰기·스페인어 대사 글 · Gemini ← 선택 기능일 때만 장면 오디오. 화면 자막 읽기(Tesseract), 목소리 지문(ECAPA), 소리 단서(PANNs), 오디오 추출(ffmpeg)은 전부 컨테이너 안에서.",
+     "why": "공개 인터넷 변환 사이트에 회사 영상을 올리지 않아도 되도록 대사 트랙 추출까지 툴 안에서 해요. 인증 값은 AWS Secrets Manager에 보관, 회사 업무 권한 승인 범위 안에서 사용 (Gemini 오디오 전송은 부장님 승인 2026-11-26).",
      "where": "ct/audio.py · ct/asr_groq.py · ct/claude_cli.py · ct/captions.py · ct/voice.py · ct/sound_cues.py"
     },
     {
@@ -252,8 +252,8 @@
      "title": "Hugging Face: 데이터 전송 0",
      "star": true,
      "what": "Hugging Face에는 대사·오디오·영상을 한 번도 보내지 않아요.",
-     "how": "목소리 지문 모델(speechbrain/spkrec-ecapa-voxceleb)과 소리 종류 모델(PANNs Cnn14) 파일을 처음 한 번 내려받아 이 맥에서 CPU로 실행해요. 분석은 오프라인.",
-     "why": "모델을 '빌려 쓰는' 구조가 아니라 '받아서 내 컴퓨터에서 돌리는' 구조라 비밀유출 경로가 없어요. 모델 라이선스: ECAPA Apache-2.0.",
+     "how": "목소리 지문 모델(speechbrain/spkrec-ecapa-voxceleb)과 이미지에 포함된 소리 종류 모델(PANNs Cnn14)을 사용해 컨테이너에서 CPU로 실행해요. 분석은 오프라인.",
+     "why": "컨테이너에서 모델을 실행하므로 음성 분석을 위해 Hugging Face에 영상을 전송할 필요가 없어요. ECAPA 모델은 Apache-2.0 라이선스예요.",
      "where": "ct/voice.py · ct/sound_cues.py"
     },
     {
@@ -273,9 +273,9 @@
     {
      "id": "keys",
      "title": "키 보관",
-     "what": "API 키는 macOS 키체인에만 있어요.",
+     "what": "Groq·Gemini 키와 Claude 구독 토큰은 AWS Secrets Manager에 보관해요.",
      "how": "파일·로그·명령줄에 키가 남지 않아요.",
-     "why": "키 입력은 사람이 직접 해요.",
+     "why": "컨테이너에서 사용하는 AWS 자격 증명에는 지정한 시크릿을 읽는 데 필요한 권한만 부여해요.",
      "where": "ct/keys.py · ct/setup.py"
     },
     {

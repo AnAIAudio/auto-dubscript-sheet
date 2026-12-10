@@ -3,6 +3,7 @@ name = "auto-dubscript-sheet"
 version = "0.1.0"
 requires-python = ">=3.11,<3.12"
 dependencies = [
+    "boto3>=1.35,<2",
     "coloredlogs==15.0.1",
     "einops==0.8.2",
     "fastapi==0.115.14",
@@ -31,3 +32,12 @@ dev = [
     "pyflakes==4.1.0",
     "pytest==8.4.1",
 ]
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux' and platform_machine == 'x86_64'" }]
+torchaudio = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux' and platform_machine == 'x86_64'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true

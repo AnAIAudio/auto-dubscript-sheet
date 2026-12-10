@@ -3,7 +3,7 @@ line ("토토킹 ⟋ 이거 일단 먼저 할까요?", "직원 ⟋ 1에서 10까
 editor's own label, so it is the most reliable speaker signal the tool has.
 
 For every line: two frames (just after the line starts, and its middle), the caption band cropped at full
-resolution, read with macOS Vision (local, free, tools/ocr.swift). A name tag counts only when the caption
+resolution, read with Tesseract (Korean and English, inside the container). A name tag counts only when the caption
 text after it looks like this line's own words (so a tag left on screen from the previous line is ignored).
 
 Many shows also give each cast member their own caption colour. The colour → person map is learned per
@@ -25,28 +25,20 @@ from pathlib import Path
 
 import numpy as np
 
-from .util import ROOT, dump, ffmpeg, ffmpeg_exe, load
+from .util import dump, ffmpeg, ffmpeg_exe, load
 from . import show
 
-OCR_SRC = ROOT / "tools" / "ocr.swift"
-OCR_BIN = ROOT / "tools" / "ocr"
-VERSION = 2
+VERSION = 3
 HUE_BINS = 12
 MIN_TAGGED_PER_PERSON = 5     # colour learning needs this many name-tagged lines per person
 COLOR_SIM, COLOR_MARGIN = 0.85, 0.2
 MIN_CONSISTENCY = 0.8          # a person's tagged captions must share one colour (test episode: 0.86–0.97)
 BAND = 0.34                 # bottom part of the frame holding captions
 MIN_MATCH = 0.34            # caption words vs. this line's transcript
-WORKERS = max(2, (os.cpu_count() or 4) // 2)
+WORKERS = max(1, int(os.environ.get("OMP_NUM_THREADS", "2")))
 
 # cast names as they appear in captions come from the show profile (aliases); matching is fuzzy for OCR slips
 SEPARATOR = re.compile(r"^\s*([가-힣A-Za-z]{1,6})\s*[/⟋⁄∕~ㅈ↗·•×✕\\|>:]\s*(.*)$")
-
-
-def ensure_ocr():
-    if not OCR_BIN.is_file() or OCR_BIN.stat().st_mtime < OCR_SRC.stat().st_mtime:
-        subprocess.run(["swiftc", "-O", str(OCR_SRC), "-o", str(OCR_BIN)], check=True, capture_output=True)
-    return OCR_BIN
 
 
 MARGIN = 0.15                      # a misread tag must be clearly closer to one person than to any other
@@ -133,18 +125,32 @@ def _frames(video, rows, folder):
         list(pool.map(grab, jobs))
 
 
+def _ocr_image(path):
+    """Convert Tesseract word boxes to text lines with bottom-left, normalized coordinates."""
+    data = subprocess.run(["tesseract", str(path), "stdout", "-l", "kor+eng", "--psm", "6", "tsv"],
+                          capture_output=True, encoding="utf-8", check=True).stdout
+    lines = {}
+    for raw in data.splitlines()[1:]:
+        fields = raw.split("\t", 11)
+        level, _, block, paragraph, line, _, x, y, w, h, confidence, text = fields
+        if level == "1":
+            width, height = int(w), int(h)
+        if level == "5" and text.strip() and float(confidence) >= 0:
+            group = lines.setdefault((block, paragraph, line), [])
+            group.append((int(x), int(y), int(x) + int(w), int(y) + int(h), float(confidence), text.strip()))
+    result = []
+    for words in lines.values():
+        left, top = min(w[0] for w in words), min(w[1] for w in words)
+        right, bottom = max(w[2] for w in words), max(w[3] for w in words)
+        result.append({"text": " ".join(w[5] for w in words),
+                       "conf": sum(w[4] for w in words) / (100 * len(words)),
+                       "box": [left / width, 1 - bottom / height, (right - left) / width, (bottom - top) / height]})
+    return result
+
+
 def _ocr(paths):
-    exe = ensure_ocr()
-    chunks = [paths[i::WORKERS] for i in range(WORKERS)]
-
-    def run(chunk):
-        if not chunk:
-            return []
-        out = subprocess.run([str(exe), *map(str, chunk)], capture_output=True, text=True, check=True).stdout
-        return [json.loads(line) for line in out.splitlines() if line.strip()]
-
-    with ThreadPoolExecutor(WORKERS) as pool:
-        return {Path(d["file"]).name: d["lines"] for part in pool.map(run, chunks) for d in part}
+    with ThreadPoolExecutor(min(4, WORKERS)) as pool:
+        return {path.name: lines for path, lines in zip(paths, pool.map(_ocr_image, paths))}
 
 
 def _pixels(path):
@@ -230,7 +236,7 @@ def read(job, attached, video, log=print):
         rows.append({"n": a["n"], "ko": a["ko"], "times": [s[0] + min(400, (s[1] - s[0]) // 3), (s[0] + s[1]) // 2]})
     log(f"  자막 장면 {len(rows) * 2}장 자르는 중")
     _frames(video, rows, folder)
-    log("  자막 읽는 중 (맥 내장 문자 인식)")
+    log("  자막 읽는 중 (Tesseract)")
     raw = load(job / "captions_ocr.json")
     if raw and (cached or {}).get("frames_key") == frames_key:
         ocr = raw                                    # same frames: only the names changed, reuse the reading

@@ -48,7 +48,6 @@ class Embedder:
         if not hasattr(torchaudio, "list_audio_backends"):
             torchaudio.list_audio_backends = lambda: ["soundfile"]
         from speechbrain.inference.speaker import EncoderClassifier
-        torch.set_num_threads(max(1, (os.cpu_count() or 2) - 1))
         self.torch = torch
         self.model = EncoderClassifier.from_hparams(source=MODEL, savedir=str(MODEL_DIR), run_opts={"device": "cpu"})
 

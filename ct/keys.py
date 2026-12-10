@@ -1,67 +1,49 @@
-"""API keys live only in the macOS Keychain. They never touch files, logs or argv."""
+"""Read the current service credentials from one AWS Secrets Manager JSON secret."""
 
-import re
-import subprocess
+import json
+import os
+import threading
+import time
 
-ACCOUNT = "jwtool"
-SERVICES = {
-    "groq": {
-        "keychain": "jwtool.groq",
-        "label": "Groq",
-        "page": "https://console.groq.com/keys",
-    },
-    "gemini": {
-        "keychain": "jwtool.gemini",
-        "label": "Gemini (Google AI Studio)",
-        "page": "https://aistudio.google.com/apikey",
-    },
-}
+import boto3
+from botocore.config import Config
+from botocore.exceptions import BotoCoreError, ClientError
+
+FIELDS = {"groq": "GROQ_API_KEY", "gemini": "GEMINI_API_KEY", "claude": "CLAUDE_CODE_OAUTH_TOKEN"}
+_lock = threading.Lock()
+_values = {}
+_expires = 0.0
+
+
+class SecretError(RuntimeError):
+    """Safe to display without exposing the SDK response or secret contents."""
 
 
 def get(name):
-    """Return the stored key, or None when it has not been registered."""
-    result = subprocess.run(
-        ["/usr/bin/security", "find-generic-password", "-a", ACCOUNT, "-s", SERVICES[name]["keychain"], "-w"],
-        capture_output=True, text=True,
-    )
-    value = result.stdout.strip()
-    return value or None
-
-
-KEY_PATTERN = re.compile(r"[A-Za-z0-9_.\-]{20,300}")
-
-
-def ask_dialog(label):
-    """Native macOS input box (Cmd+V works, input hidden). Returns None if cancelled."""
-    script = (
-        f'display dialog "{label} API 키를 붙여 넣으세요 (⌘V)" default answer "" with hidden answer '
-        f'with title "auto-dubscript-sheet 연결" buttons {{"취소", "저장"}} default button "저장"'
-        '\nreturn text returned of result'
-    )
-    result = subprocess.run(["/usr/bin/osascript", "-e", script], capture_output=True, text=True)
-    return result.stdout.strip() if result.returncode == 0 else None
-
-
-def store_interactively(name):
-    """Ask in a native dialog and hand the key to Keychain via stdin (never argv, files or logs)."""
-    label = SERVICES[name]["label"]
-    value = ask_dialog(label)
-    if not value:
-        return False
-    value = "".join(value.split())  # drop stray spaces/newlines from copy-paste
-    if not KEY_PATTERN.fullmatch(value):
-        odd = sorted({c for c in value if not (c.isascii() and (c.isalnum() or c in "_-."))})
-        print(f"{label}: 키 형식이 아니에요. 길이 {len(value)}자, 시작 '{value[:4]}', "
-              f"허용되지 않는 글자 {odd or '없음'}. 다른 값(예: 이름·프로젝트명)이 복사됐는지 확인하세요.")
-        return False
-    command = (f'add-generic-password -U -a {ACCOUNT} -s {SERVICES[name]["keychain"]} '
-               f'-l "auto-dubscript-sheet {name}" -w "{value}"\n')
-    result = subprocess.run(["/usr/bin/security", "-i"], input=command, capture_output=True, text=True)
-    return result.returncode == 0 and get(name) == value
-
-
-def remove(name):
-    subprocess.run(
-        ["/usr/bin/security", "delete-generic-password", "-a", ACCOUNT, "-s", SERVICES[name]["keychain"]],
-        capture_output=True,
-    )
+    global _values, _expires
+    field = FIELDS[name]
+    with _lock:
+        if time.monotonic() >= _expires:
+            secret_id = os.environ.get("DUBSCRIPT_SECRET_ID")
+            if not secret_id:
+                raise SecretError("DUBSCRIPT_SECRET_ID를 설정하세요.")
+            try:
+                client = boto3.client("secretsmanager", config=Config(
+                    connect_timeout=3, read_timeout=5, retries={"total_max_attempts": 2}))
+                response = client.get_secret_value(SecretId=secret_id)
+            except ClientError as error:
+                code = error.response.get("Error", {}).get("Code", "ClientError")
+                raise SecretError(f"AWS Secrets Manager 조회 실패 ({code})") from None
+            except BotoCoreError as error:
+                raise SecretError(f"AWS 리전·인증·연결을 확인하세요 ({type(error).__name__}).") from None
+            try:
+                values = json.loads(response["SecretString"])
+            except (KeyError, TypeError, ValueError):
+                raise SecretError("AWS 시크릿에는 JSON 객체 형식의 SecretString이 필요합니다.") from None
+            if not isinstance(values, dict) or any(
+                key in values and not isinstance(values[key], str) for key in FIELDS.values()
+            ):
+                raise SecretError("AWS 시크릿의 서비스 인증 값은 문자열이어야 합니다.")
+            _values = {key: values.get(key, "").strip() for key in FIELDS.values()}
+            _expires = time.monotonic() + 300
+        return _values[field] or None

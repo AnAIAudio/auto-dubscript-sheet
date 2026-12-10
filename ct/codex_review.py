@@ -24,9 +24,9 @@ from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.datavalidation import DataValidation
 
 from . import lang, review_apply, rules, show
-from .util import ROOT, dump, load
+from .util import dump, load
 
-OUT_ROOT = ROOT.parent / "codex_review"
+OUT_ROOT = Path("/data/codex_review")
 KINDS = ["번역", "외국어"]          # measured on a test episode: speakers 0 found, names/tone mostly wrong → text only
 RESULT_HEADER = ["번호", "종류", "지금", "제안", "이유", "확신"]
 CONFIDENCE = ["높음", "보통"]
@@ -79,7 +79,7 @@ GUIDE = """# Codex 최종 검수 지침 · {title} EP{ep:02d}
 """
 
 
-def _folder(slug, episode):
+def export_folder(slug, episode):
     return OUT_ROOT / f"{slug}_EP{episode:02d}"
 
 
@@ -134,7 +134,7 @@ def export(job, episode):
     current = show.current()
     rows = review_apply.current_rows(st)
     tpl = {t["n"]: t for t in st["template_rows"]}
-    folder = _folder(current.slug, episode)
+    folder = export_folder(current.slug, episode)
     folder.mkdir(parents=True, exist_ok=True)
 
     book = Workbook()

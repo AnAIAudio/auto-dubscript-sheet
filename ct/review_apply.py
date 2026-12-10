@@ -110,6 +110,11 @@ def apply(job, episode):
     template = Path(st["final"]["template"])
     if not template.is_absolute():          # older runs stored it relative to the tool folder
         template = ROOT / template
+    if not template.is_file():              # An episode copied from a host still has the old absolute path.
+        if st["final"].get("generated_template"):
+            template = Path(job) / "template_generated.xlsx"
+        else:
+            template = Path(job) / "inputs" / template.name
     target, info = export.export(job, template, st["template_rows"], rows, episode)
     if st["final"].get("generated_template"):
         target = target.rename(target.with_name(target.stem + "_템플릿없음_검토용.xlsx"))

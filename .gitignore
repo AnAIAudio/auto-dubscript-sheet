@@ -11,5 +11,6 @@ jobs/*
 shows/*
 !shows/.gitkeep
 
-# 큰 모델 파일 (setup.command가 자리 잡음 · ECAPA는 없으면 Hugging Face에서 자동 받음)
+# 로컬 모델 및 Docker 설정
 models/
+.env

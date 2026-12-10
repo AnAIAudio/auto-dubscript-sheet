@@ -47,6 +47,7 @@ def test_cli_passes_max_turns(monkeypatch):
         returncode, stderr = 0, b""
         stdout = json.dumps({"structured_output": {"ok": True}, "num_turns": 3}).encode()
 
+    monkeypatch.setattr(claude_cli.keys, "get", lambda name: "test-oauth")
     monkeypatch.setattr(claude_cli, "executable", lambda: "claude")
     monkeypatch.setattr(claude_cli.subprocess, "run", lambda args, **kw: calls.setdefault("args", args) and Done())
     claude_cli.ask("x", {}, tools=("WebSearch",), max_turns=40)

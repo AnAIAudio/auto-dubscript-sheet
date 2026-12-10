@@ -1,19 +1,9 @@
-"""API 연결 마법사.
-
-    uv run --locked python -m ct.setup            # 없는 키만 등록하고 두 API 연결 시험
-    uv run --locked python -m ct.setup --check    # 등록 없이 연결 시험만
-    uv run --locked python -m ct.setup --reset    # 저장된 키를 지우고 다시 등록
-    uv run --locked python -m ct.setup --only gemini   # 한 서비스만
-"""
-
-import argparse
 import json
-import sys
-import webbrowser
+import subprocess
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-from . import keys
+from . import claude_cli, keys
 
 USER_AGENT = "auto-dubscript-sheet-setup/0.1"
 
@@ -52,42 +42,24 @@ def check_gemini(key):
     return True, f"Flash 모델 {len(flash)}개 사용 가능 (예: {', '.join(flash[:3])})"
 
 
-CHECKS = {"groq": check_groq, "gemini": check_gemini}
 
-
-def main():
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--check", action="store_true", help="등록 없이 연결 시험만")
-    parser.add_argument("--reset", action="store_true", help="저장된 키를 지우고 다시 등록")
-    parser.add_argument("--no-browser", action="store_true", help="키 발급 페이지를 열지 않음")
-    parser.add_argument("--only", choices=sorted(keys.SERVICES), help="한 서비스만 처리")
-    args = parser.parse_args()
-
-    ok_all = True
-    for name, info in keys.SERVICES.items():
-        if args.only and name != args.only:
-            continue
-        if args.reset:
-            keys.remove(name)
-        key = keys.get(name)
-        if key is None and not args.check:
-            if not args.no_browser:
-                webbrowser.open(info["page"])
-                print(f"\n{info['label']} 키 발급 페이지를 열었어요: {info['page']}")
-            if not keys.store_interactively(name):
-                print(f"[실패] {info['label']} 키 저장 취소 또는 실패")
-                ok_all = False
-                continue
-            key = keys.get(name)
-        if key is None:
-            print(f"[미등록] {info['label']}")
-            ok_all = False
-            continue
-        ok, detail = CHECKS[name](key)
-        print(f"[{'연결됨' if ok else '실패'}] {info['label']} · {detail}")
-        ok_all &= ok
-    sys.exit(0 if ok_all else 1)
+def service_status():
+    services = {}
+    for name, check in (("groq", check_groq), ("gemini", check_gemini), ("claude", None)):
+        try:
+            if name == "claude":
+                ok, detail = claude_cli.auth_status()
+            else:
+                key = keys.get(name)
+                ok, detail = check(key) if key else (False, f"{keys.FIELDS[name]} 미설정")
+        except (RuntimeError, OSError, subprocess.TimeoutExpired) as error:
+            ok, detail = False, str(error)
+        services[name] = {"ok": ok, "detail": detail}
+    return services
 
 
 if __name__ == "__main__":
-    main()
+    states = service_status()
+    for name, state in states.items():
+        print(f"{name}: {state['detail']}")
+    raise SystemExit(0 if states['groq']['ok'] and states['claude']['ok'] else 1)

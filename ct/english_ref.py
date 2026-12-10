@@ -4,7 +4,7 @@ Korean Whisper turns English speech into a Korean paraphrase, so for such shows 
 references per line, both free:
   en_audio  Groq Whisper forced to English on the same audio chunks (the original words when the line was spoken in
             English; an English paraphrase when it was spoken in Korean).
-  en_sub    the English subtitle burned into the video, read with macOS Vision at the end of the line (official, but
+  en_sub    the English subtitle burned into the video, read with Tesseract at the end of the line (official, but
             it scrolls: the newest part after the last "//" belongs to the line, the rest is context).
 The translation prompt receives both; the show's style guide says how to weigh them.
 """
@@ -17,7 +17,7 @@ from .util import dump, ffmpeg_exe, load
 
 PAD_MS = 150
 SUB_CROP = "crop=iw:ih*0.32:0:ih*0.68"     # the subtitle box sits in the bottom third
-VERSION = 1
+VERSION = 2
 
 
 def audio_english(job, chunks, prompt=None, log=print):
@@ -48,7 +48,7 @@ def _subtitles(job, video, rows, log=print):
                             "-vf", SUB_CROP, str(path)], check=False)
         if path.is_file():
             paths[row["n"]] = path
-    log(f"  영어 자막 프레임 {len(paths)}장 읽는 중 (macOS Vision)")
+    log(f"  영어 자막 프레임 {len(paths)}장 읽는 중 (Tesseract)")
     read = captions._ocr(list(paths.values()))
     out = {}
     for n, path in paths.items():

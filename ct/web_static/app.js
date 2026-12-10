@@ -241,7 +241,13 @@ function codexWire(slug, ep, render) {
   $("#codex_file").onchange = () => { const f = $("#codex_file").files[0]; if (f) $("#codex_msg").textContent = `고른 파일: ${f.name}`; };
   ex.onclick = async () => {
     ex.disabled = true; $("#codex_msg").textContent = "만드는 중…";
-    try { const r = await api(`/api/jobs/${slug}/${ep}/codex/export`, { method: "POST" }); $("#codex_msg").textContent = `폴더를 열었어요: ${r.files.join(", ")}`; }
+    try {
+      await api(`/api/jobs/${slug}/${ep}/codex/export`, { method: "POST" });
+      const link = document.createElement("a");
+      link.href = `/api/jobs/${encodeURIComponent(slug)}/${ep}/codex/archive`;
+      link.textContent = "검수 파일 ZIP 다운로드";
+      $("#codex_msg").replaceChildren(link);
+    }
     catch (e) { $("#codex_msg").innerHTML = `<span class="err">${esc(e.message)}</span>`; }
     ex.disabled = false;
   };
