@@ -163,7 +163,9 @@ def main(argv=None):
     def run_briefing():
         try:
             briefing_result["value"] = briefing.brief(job, args.ep, log=lambda m: None)
-        except Exception as error:  # 한도 초과나 네트워크 오류가 발생하면 브리핑 없이 계속 진행한다.
+        except (
+            Exception
+        ) as error:  # 한도 초과나 네트워크 오류가 발생하면 브리핑 없이 계속 진행한다.
             briefing_result["error"] = f"{type(error).__name__}: {str(error)[:200]}"
 
     briefing_thread = None
@@ -270,7 +272,9 @@ def main(argv=None):
             f"  ! 행이 바뀌어서 이전 검토 기록을 {stale.name}로 옮겨 두었어요 (적용 안 함)"
         )
     dump(job / "rows_signature.json", {"sig": signature})
-    if not generated:  # 실제 템플릿이 들어왔으므로 템플릿 없이 만든 검수 전용 파일을 정리한다.
+    if (
+        not generated
+    ):  # 실제 템플릿이 들어왔으므로 템플릿 없이 만든 검수 전용 파일을 정리한다.
         for old in (job / "out").glob("*_템플릿없음_검토용.xlsx"):
             old.unlink()
 
@@ -354,9 +358,7 @@ def main(argv=None):
 
     print("[6] 목소리로 화자 판별")
     speakers, summary = speaker.identify(job, attached)
-    if (
-        script_speakers
-    ):  # 대본에 명시된 화자는 대사 내용이 명백히 어긋날 때만 바꾼다.
+    if script_speakers:  # 대본에 명시된 화자는 대사 내용이 명백히 어긋날 때만 바꾼다.
         for s in speakers:
             if s["n"] in script_speakers:
                 s.update(

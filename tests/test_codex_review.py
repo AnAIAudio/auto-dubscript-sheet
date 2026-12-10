@@ -91,7 +91,9 @@ def test_package_has_every_line_and_locks_caption_speakers(tmp_path, monkeypatch
         folder / "검수결과.xlsx",
         [[1, "번역", "x", "Aquí está muy limpio.", "반대 뜻", "높음"]],
     )
-    codex_review.export(job, 10)  # 검수 자료를 다시 만들어도 Codex가 작성한 답안은 보존한다.
+    codex_review.export(
+        job, 10
+    )  # 검수 자료를 다시 만들어도 Codex가 작성한 답안은 보존한다.
     assert load_workbook(folder / "검수결과.xlsx").active.max_row == 2
 
 
@@ -118,7 +120,14 @@ def test_import_checks_each_proposal_and_lists_them_first(tmp_path):
                 "형이라 부름",
                 "보통",
             ],  # 화자 변경은 요청하지 않는다.
-            [3, "이름", "", "Vamos, Seo-yeon.", "", "높음"],  # 이름 변경도 요청하지 않는다.
+            [
+                3,
+                "이름",
+                "",
+                "Vamos, Seo-yeon.",
+                "",
+                "높음",
+            ],  # 이름 변경도 요청하지 않는다.
             [9, "번역", "", "Hola", "", "높음"],  # 존재하지 않는 행
             [
                 1,

@@ -115,7 +115,9 @@ def test_a_tag_that_fits_two_people_is_not_trusted(monkeypatch):
         },
     )()
     monkeypatch.setattr(show, "current", lambda: fake)
-    assert captions.identify("별이") == "S.Y"  # 근사 일치보다 정확히 일치하는 이름을 우선한다.
+    assert (
+        captions.identify("별이") == "S.Y"
+    )  # 근사 일치보다 정확히 일치하는 이름을 우선한다.
     assert captions.identify("한별이") == "SUNNY"
     assert (
         captions.identify("핸별이") is None

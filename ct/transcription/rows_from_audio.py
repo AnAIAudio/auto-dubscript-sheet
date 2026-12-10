@@ -41,9 +41,7 @@ def build_lines(asr):
     for words in lines:
         start = max(words[0]["start_ms"], previous_end)
         end = max(words[-1]["end_ms"], start + MIN_MS)
-        if (
-            end - start > 8000
-        ):  # 단어 하나의 Whisper 시간이 잘못된 경우(예: 0밀리초)
+        if end - start > 8000:  # 단어 하나의 Whisper 시간이 잘못된 경우(예: 0밀리초)
             start = end - 8000
         rows.append((start, end))
         previous_end = end

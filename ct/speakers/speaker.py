@@ -21,7 +21,9 @@ K = 15
 BANK_TOP, BANK_MARGIN = 0.35, 0.08  # kNN 참조 자료에 넣을 만큼 신뢰도가 높은 행
 AUTO_MARGIN = 0.21  # 자동 판정에 필요한 kNN 득표 차이. 시험 회차 약 700행에서 기준표 대비 약 95%를 기록한 잠정값이다.
 MID_MARGIN = 0.10  # 시험 회차 기준표 대비 누적 정확도 약 90%
-MAYBE_NON_CAST = 0.05  # 가장 가까운 출연자 중심 벡터 점수도 이 값보다 낮으면 출연자가 아닐 수 있다.
+MAYBE_NON_CAST = (
+    0.05  # 가장 가까운 출연자 중심 벡터 점수도 이 값보다 낮으면 출연자가 아닐 수 있다.
+)
 
 
 def _norm(x):
@@ -125,7 +127,9 @@ def classify(rows_v, enroll_v, enroll_labels):
     return scores, votes
 
 
-GUEST_LEAD = 0.12  # 게스트 음성 점수는 모든 출연자 및 다른 게스트보다 이 값 이상 높아야 한다.
+GUEST_LEAD = (
+    0.12  # 게스트 음성 점수는 모든 출연자 및 다른 게스트보다 이 값 이상 높아야 한다.
+)
 
 
 def _guest_scores(job, attached, rows_v):

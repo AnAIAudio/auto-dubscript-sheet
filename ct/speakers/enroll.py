@@ -208,9 +208,7 @@ def build(decisions, job, log=print, provisional=False):
     return result
 
 
-AUTO_MIN_LINES = (
-    3  # 자동 등록에 필요한 출연자별 최소 이름표 대사 수
-)
+AUTO_MIN_LINES = 3  # 자동 등록에 필요한 출연자별 최소 이름표 대사 수
 AUTO_MAX_LINES = 40
 AUTO_MIN_MS = 1000
 

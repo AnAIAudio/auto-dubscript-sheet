@@ -27,7 +27,9 @@ MODEL = "sonnet"
 ROLE = re.compile(
     rf"[{lang.UPPER}]+(?:[. ][{lang.UPPER}]+)*(?: \d+| \([{lang.UPPER}]+\)(?: \d+)?)"
 )
-SONG_TEXT = "(Canción de fondo)"  # 기본 스페인어 문구. song_text()는 작품별 문구를 반환한다.
+SONG_TEXT = (
+    "(Canción de fondo)"  # 기본 스페인어 문구. song_text()는 작품별 문구를 반환한다.
+)
 
 
 def song_text():

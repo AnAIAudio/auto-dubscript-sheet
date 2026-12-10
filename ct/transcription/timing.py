@@ -184,9 +184,7 @@ def correct(rows, asr, snap=False):
         )
     for (
         c
-    ) in (
-        corrected
-    ):  # 시험에서 오류가 남은 곳은 보정값이 바뀌는 경계 부근의 행이었다.
+    ) in corrected:  # 시험에서 오류가 남은 곳은 보정값이 바뀌는 경계 부근의 행이었다.
         k = min(len(sections) - 1, c["template_start_ms"] // SECTION_MS)
         near = [
             sections[j]["offset_ms"] for j in (k - 1, k + 1) if 0 <= j < len(sections)

@@ -258,7 +258,9 @@ def test_limiter_minute_and_day(tmp_path):
     for _ in range(asr_groq.LIMITS["rpm"]):
         limiter.record(limiter.wait_for(5))
     assert clock.slept == []
-    limiter.record(limiter.wait_for(5))  # 같은 분 안에 보내는 19번째 요청은 대기해야 한다.
+    limiter.record(
+        limiter.wait_for(5)
+    )  # 같은 분 안에 보내는 19번째 요청은 대기해야 한다.
     assert clock.slept and clock.slept[0] > 50
     assert limiter.wait_for(1) == asr_groq.MIN_BILLED_S
 

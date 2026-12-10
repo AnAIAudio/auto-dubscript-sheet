@@ -25,9 +25,7 @@ PROMPT_VERSION = 1
 MODEL = "sonnet"
 BATCH = 50
 PARALLEL = 3
-MAX_CUT = (
-    0.45  # 45% 넘게 줄여야 하는 대사는 내용 손실 우려가 있어 사람에게 맡긴다.
-)
+MAX_CUT = 0.45  # 45% 넘게 줄여야 하는 대사는 내용 손실 우려가 있어 사람에게 맡긴다.
 
 SHORT_SCHEMA = {
     "type": "object",
@@ -121,9 +119,7 @@ def candidates(final, template_rows):
             continue
         allowed = int(_seconds(t) * limit)
         parts = rules.caption_prefix(es)
-        if (
-            not parts
-        ):  # 화면 문구가 대사 중간이나 끝에 있으면 사람이 줄인다.
+        if not parts:  # 화면 문구가 대사 중간이나 끝에 있으면 사람이 줄인다.
             continue
         said = parts[1].strip()
         if len(said) <= allowed:

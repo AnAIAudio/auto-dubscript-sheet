@@ -85,7 +85,9 @@ def test_filter_trusts_samples_and_skips_only_bad_sound(
     )  # 1행의 발화 길이는 0.6초다.
     assert {a["n"] for a in accepted} | {s["n"] for s in skipped} == ep["samples"]
     wrong = next(a for a in accepted if a["n"] == 3)  # 검토자의 화자 판정을 신뢰한다.
-    assert wrong["tool_confused"]  # 그래도 도구가 다른 화자를 추정했다는 사실은 화면에 표시한다.
+    assert wrong[
+        "tool_confused"
+    ]  # 그래도 도구가 다른 화자를 추정했다는 사실은 화면에 표시한다.
 
 
 def test_run_saves_samples_is_idempotent_and_can_be_forced(

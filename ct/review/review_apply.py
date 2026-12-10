@@ -154,11 +154,11 @@ def apply(job, episode):
         )
         return result
     template = Path(st["final"]["template"])
-    if not template.is_absolute():  # 이전 실행에서는 도구 폴더 기준의 상대 경로를 저장했다.
-        template = ROOT / template
     if (
-        not template.is_file()
-    ):  # 호스트에서 복사한 회차에는 예전 절대 경로가 남아 있다.
+        not template.is_absolute()
+    ):  # 이전 실행에서는 도구 폴더 기준의 상대 경로를 저장했다.
+        template = ROOT / template
+    if not template.is_file():  # 호스트에서 복사한 회차에는 예전 절대 경로가 남아 있다.
         if st["final"].get("generated_template"):
             template = Path(job) / "template_generated.xlsx"
         else:

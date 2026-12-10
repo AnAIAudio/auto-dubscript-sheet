@@ -214,9 +214,7 @@ def export(job, episode):
     book.save(folder / f"검수용_EP{episode:02d}.xlsx")
 
     result_path = folder / "검수결과.xlsx"
-    if (
-        not result_path.is_file()
-    ):  # Codex가 이미 작성한 답안을 덮어쓰지 않는다.
+    if not result_path.is_file():  # Codex가 이미 작성한 답안을 덮어쓰지 않는다.
         form = Workbook()
         ws = form.active
         ws.title = "검수결과"

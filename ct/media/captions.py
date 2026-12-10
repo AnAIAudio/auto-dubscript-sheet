@@ -27,13 +27,9 @@ from ct.shows import show
 
 VERSION = 3
 HUE_BINS = 12
-MIN_TAGGED_PER_PERSON = (
-    5  # 출연자별 자막 색을 학습하는 데 필요한 최소 이름표 수
-)
+MIN_TAGGED_PER_PERSON = 5  # 출연자별 자막 색을 학습하는 데 필요한 최소 이름표 수
 COLOR_SIM, COLOR_MARGIN = 0.85, 0.2
-MIN_CONSISTENCY = (
-    0.8  # 같은 사람의 이름표 자막은 색이 일관되어야 한다. 시험 회차에서는 유사도가 0.86~0.97이었다.
-)
+MIN_CONSISTENCY = 0.8  # 같은 사람의 이름표 자막은 색이 일관되어야 한다. 시험 회차에서는 유사도가 0.86~0.97이었다.
 BAND = 0.34  # 자막이 있는 프레임 하단의 비율
 MIN_MATCH = 0.34  # 자막 문구와 현재 대사 전사문의 일치도 기준
 WORKERS = max(1, int(os.environ.get("OMP_NUM_THREADS", "2")))
@@ -308,7 +304,10 @@ def read(job, attached, video, log=print):
     cache = job / "captions.json"
     cached = load(cache)
     spans = [a["speech_span_ms"] or [a["start_ms"], a["end_ms"]] for a in attached]
-    names = [show.current().aliases, show.current().roles]  # 이름이 바뀌면 이름표 판정도 달라진다.
+    names = [
+        show.current().aliases,
+        show.current().roles,
+    ]  # 이름이 바뀌면 이름표 판정도 달라진다.
     key = [
         VERSION,
         load(job / "audio.json", {}).get("video_sha256"),
@@ -352,9 +351,7 @@ def read(job, attached, video, log=print):
         ocr = raw  # 프레임이 같고 이름만 바뀌었으면 기존 OCR 결과를 재사용한다.
     else:
         ocr = _ocr(sorted(str(p) for p in folder.glob("*.jpg")))
-        dump(
-            job / "captions_ocr.json", ocr
-        )  # 색 학습과 검증에 사용할 OCR 원본
+        dump(job / "captions_ocr.json", ocr)  # 색 학습과 검증에 사용할 OCR 원본
     result, hists = {}, {}
     for r in rows:
         found = [parse(ocr.get(f"{r['n']:04d}_{k}.jpg", []), r["ko"]) for k in range(2)]

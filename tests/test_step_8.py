@@ -39,7 +39,9 @@ def test_payload_is_blind_to_our_guesses():
     level = {s["n"]: s["level"] for s in speakers}
     payload = g.scene_payload(scene, {1: "SUNNY", 2: "MJ", 3: "SY"}, level)
     assert [a["n"] for a in payload["ask"]] == [2]
-    assert "speaker" not in payload["ask"][0]  # 불확실한 행은 기존 화자 추정을 숨기고 질문한다.
+    assert (
+        "speaker" not in payload["ask"][0]
+    )  # 불확실한 행은 기존 화자 추정을 숨기고 질문한다.
     assert {a["n"]: a["speaker"] for a in payload["anchors"]} == {1: "SUNNY", 3: "SY"}
     assert "MJ" not in json.dumps(payload)
 

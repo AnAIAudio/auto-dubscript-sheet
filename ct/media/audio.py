@@ -116,9 +116,7 @@ def pick_track(video, folder, log=print, scorer=None):
                 path,
             )
             scores.append(scorer(path, SAMPLE_S * len(SAMPLE_AT)))
-    except (
-        Exception
-    ) as error:  # 검사에 실패해도 기존 방식으로 회차 처리를 계속한다.
+    except Exception as error:  # 검사에 실패해도 기존 방식으로 회차 처리를 계속한다.
         log(
             f"  소리 트랙 {tracks}개 · 대사 트랙 확인 실패({type(error).__name__}: {str(error)[:80]}) → 0번을 씁니다"
         )

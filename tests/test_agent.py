@@ -161,7 +161,9 @@ def test_draft_researches_the_web_then_drafts_and_caches(new_show):
                 ],
                 "searched": [],
             }, {}
-        if "사실 확인 담당" in prompt:  # 2-2단계: 공식 출처를 제외하고 인물·이름 정보만 검증한다.
+        if (
+            "사실 확인 담당" in prompt
+        ):  # 2-2단계: 공식 출처를 제외하고 인물·이름 정보만 검증한다.
             assert (
                 "W1." in prompt
                 and "W3." in prompt
@@ -209,7 +211,9 @@ def test_draft_researches_the_web_then_drafts_and_caches(new_show):
     assert (
         web["W3"]["check"]["status"] == "못 찾음"
     )  # 같은 사이트를 두 번 인용해도 독립된 두 번째 출처가 아니다.
-    assert web["W4"]["check"]["status"] == "안 함"  # 프로그램 형식에 관한 사실은 교차 검증 대상에서 제외한다.
+    assert (
+        web["W4"]["check"]["status"] == "안 함"
+    )  # 프로그램 형식에 관한 사실은 교차 검증 대상에서 제외한다.
     assert (
         first["check"]["checked"] == 2 and first["workers"]["people"]["findings"] == 1
     )
@@ -342,7 +346,10 @@ def test_auto_enrolment_from_name_tags(temp_show):
         str(n): {"code": truth[n - 1], "how": "tag"} for n in range(1, 13)
     }  # 한 사람당 이름표 세 개
     found["13"] = {"code": "STAFF", "how": "tag"}
-    found["14"] = {"code": truth[13], "how": "color"}  # 자막 색만으로는 음성을 등록하지 않는다.
+    found["14"] = {
+        "code": truth[13],
+        "how": "color",
+    }  # 자막 색만으로는 음성을 등록하지 않는다.
     result = enroll.from_captions(
         "jobs/x/EP01", attached, vectors, found, log=lambda m: None
     )
@@ -365,7 +372,9 @@ def test_partly_enrolled_and_unenrolled_shows_still_run(
 ):
     rng = np.random.default_rng(2)
     vectors = speaker._norm(rng.normal(size=(20, 192)))
-    labels = np.array([0, 0, 0, 1, 1, 1])  # 세 번째와 네 번째 출연자는 아직 등록한 음성이 없다.
+    labels = np.array(
+        [0, 0, 0, 1, 1, 1]
+    )  # 세 번째와 네 번째 출연자는 아직 등록한 음성이 없다.
     _, votes = speaker.classify(vectors, vectors[:6], labels)
     assert (
         votes.shape == (20, 4)

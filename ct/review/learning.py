@@ -295,9 +295,7 @@ def run(job, force=False):
         o["after"] + 0.01 < o["before"] for o in others
     )
     saved = bool(new) and (not worse or force)
-    if (
-        saved
-    ):  # 다시 적용해도 같은 결과가 되도록 이 회차의 견본을 통째로 교체한다.
+    if saved:  # 다시 적용해도 같은 결과가 되도록 이 회차의 견본을 통째로 교체한다.
         entries = [e for e in learned_entries() if not e[2].startswith(tag + ":")]
         entries += [
             (v, show.cast().index(s["code"]), s["source"]) for s, v in zip(new, new_v)

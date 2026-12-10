@@ -33,7 +33,9 @@ RESEARCH_MODEL = "sonnet"
 RESEARCH_MAX_TURNS = 40  # 조사·교차 검증 작업별 상한(종전 58~77회). 프롬프트는 도구 호출을 최대 28회로 요청한다.
 RESEARCH_BUDGET = 28  # 검색이 많아 빠르고 출처 처리에 안정적인 Sonnet을 사용한다.
 PROMPT_VERSION = 6  # 초안 작성 프롬프트
-RESEARCH_VERSION = 5  # 조사·검증 프롬프트는 별도로 캐시해 초안이 바뀌어도 웹 검색을 반복하지 않는다.
+RESEARCH_VERSION = (
+    5  # 조사·검증 프롬프트는 별도로 캐시해 초안이 바뀌어도 웹 검색을 반복하지 않는다.
+)
 
 
 class MaterialError(RuntimeError):
@@ -157,7 +159,9 @@ def read_materials(slug, session=requests):
                 }
             except MaterialError as error:
                 hit = {"ok": False, "error": str(error)}
-            except Exception as error:  # 한 파일을 읽지 못해도 나머지 자료는 계속 읽는다.
+            except (
+                Exception
+            ) as error:  # 한 파일을 읽지 못해도 나머지 자료는 계속 읽는다.
                 hit = {"ok": False, "error": f"읽기 실패 ({type(error).__name__})"}
             cache[key] = hit
         out.append({"id": f"S{len(out) + 1}", "kind": kind, "name": name, **hit})
@@ -819,7 +823,9 @@ _ENDINGS = re.compile(
 def _core(alias):
     """호칭에서 이름을 추출한다. ‘성주 씨’는 ‘성주’, ‘희철아’는 ‘희철’, ‘강준 대원’은 ‘강준’이다."""
     a = _ENDINGS.sub("", alias.strip())
-    if len(a) >= 2 and a[-1] in "아야이":  # 이름을 부를 때 붙는 어미(동현아, 준이, 훈이)
+    if (
+        len(a) >= 2 and a[-1] in "아야이"
+    ):  # 이름을 부를 때 붙는 어미(동현아, 준이, 훈이)
         a = a[:-1]
     return a
 

@@ -89,9 +89,7 @@ def export(job, template, template_rows, final, episode):
     problems = reread_check(template, target, times)
     if problems:
         raise ExportError(f"출력 재검사 실패 {len(problems)}건: {problems[:5]}")
-    xlsx_layout.tidy(
-        target
-    )  # 열 너비, 자동 줄바꿈, 머리글 고정 등 표시 서식만 바꾼다.
+    xlsx_layout.tidy(target)  # 열 너비, 자동 줄바꿈, 머리글 고정 등 표시 서식만 바꾼다.
     problems = reread_check(template, target, times)
     if problems:
         raise ExportError(

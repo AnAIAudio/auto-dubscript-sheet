@@ -302,13 +302,11 @@ def _run(slug, ep):
         "ko_script"
     ):  # 대본에 등장인물과 사건이 이미 적혀 있다.
         args.append("--no-briefing")
-    if state.get("no_emotion"):  # 이 회차의 스페인어 대사 앞에 감정 태그를 붙이지 않는다.
+    if state.get(
+        "no_emotion"
+    ):  # 이 회차의 스페인어 대사 앞에 감정 태그를 붙이지 않는다.
         args.append("--no-emotion")
-    for (
-        key
-    ) in (
-        OPTIONS
-    ):  # 회차 화면에서 선택한 단계별 옵션(예: 잔여 사용량이 적을 때)
+    for key in OPTIONS:  # 회차 화면에서 선택한 단계별 옵션(예: 잔여 사용량이 적을 때)
         if state.get(key):
             args.append("--" + key.replace("_", "-"))
     dump(
@@ -363,7 +361,9 @@ def _worker():
         RUNNING["job"] = item
         try:
             _run(slug, ep)
-        except Exception as error:  # 대기열을 계속 처리하고 실패 사유는 화면에 표시한다.
+        except (
+            Exception
+        ) as error:  # 대기열을 계속 처리하고 실패 사유는 화면에 표시한다.
             state = load(job_dir(slug, ep) / "web_state.json", {})
             dump(
                 job_dir(slug, ep) / "web_state.json",
@@ -999,9 +999,7 @@ def approve_show(slug: str, body: dict):
         raise HTTPException(400, str(error))
     started = None
     waiting = agent.folders(slug)[2] / "waiting_episode"
-    if (
-        waiting / "episode.json"
-    ).is_file():  # 승인 전에 등록해 둔 회차를 시작한다.
+    if (waiting / "episode.json").is_file():  # 승인 전에 등록해 둔 회차를 시작한다.
         episode = load(waiting / "episode.json")["ep"]
         target = job_dir(slug, episode) / "inputs"
         target.mkdir(parents=True, exist_ok=True)

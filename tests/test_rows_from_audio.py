@@ -27,7 +27,9 @@ def test_lines_split_on_pause_sentence_and_length():
                 ("여기", 2450, 2700),
             ],  # 문장 끝
             [("와", 4000, 4200)],  # 발화 사이의 쉼
-            [(f"말{i}", 6000 + i * 400, 6350 + i * 400) for i in range(20)],  # 쉼 없이 이어지는 긴 발화
+            [
+                (f"말{i}", 6000 + i * 400, 6350 + i * 400) for i in range(20)
+            ],  # 쉼 없이 이어지는 긴 발화
         ]
     )
     lines = rows_from_audio.build_lines(data)

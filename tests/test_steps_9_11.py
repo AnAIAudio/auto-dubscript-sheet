@@ -27,9 +27,7 @@ def test_forbidden_interjection_vs_verb():
 def test_forbidden_words_names_and_usted():
     assert "forbidden" in codes("¡Guau, hermano!")
     assert "wrong_name" in codes("Oye, Min-joon, ven.")
-    assert "forbidden" in codes(
-        "Minjoon, ven."
-    )  # 금칙어로 한 번만 집계한다.
+    assert "forbidden" in codes("Minjoon, ven.")  # 금칙어로 한 번만 집계한다.
     assert codes("¿Usted quiere más, señor?") == {"usted"}
     assert codes("¡Salud, Min-jun!") == set()
     assert codes("¡Şerefe, Min-jun!") == {
@@ -221,9 +219,7 @@ def test_foreign_words_left_in_a_line_are_errors(temp_show):
     assert any("Teşekkür ederim" in m for m in found) and any(
         "Thank you" in m for m in found
     )
-    assert not any(
-        "'Teşekkür'" in m for m in found
-    )  # 더 긴 문구를 한 번만 보고한다.
+    assert not any("'Teşekkür'" in m for m in found)  # 더 긴 문구를 한 번만 보고한다.
     assert not rules.check_row({"n": 2, "speaker": "SUNNY", "es": "Ok, vamos."})
 
 
