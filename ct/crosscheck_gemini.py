@@ -20,7 +20,7 @@ from . import keys
 from .util import dump, ffmpeg, load
 from . import show
 
-MODEL = os.environ.get("JWTOOL_GEMINI_MODEL", "gemini-3-flash-preview")
+MODEL = os.environ.get("AUTO_DUBSCRIPT_SHEET_GEMINI_MODEL") or os.environ.get("JWTOOL_GEMINI_MODEL", "gemini-3-flash-preview")
 # 2026-11-26 free tier: 2.5 Flash closed to new accounts; 3.5–3.8 Flash overloaded (503); 3.1 Flash Lite answers
 # fast but scored 8/19 on the truth rows (no gain).
 SCENE_MAX_MS = 60_000

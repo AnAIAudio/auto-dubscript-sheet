@@ -28,7 +28,7 @@ STEPS = [("inputs", "입력 검사"), ("audio", "오디오"), ("asr", "한국어
          ("attach", "대사 붙이기"), ("enroll", "목소리 자동 등록"), ("speaker", "목소리로 화자"), ("briefing", "회차 브리핑"), ("translate", "번역·화자 판단"),
          ("gemini", "Gemini 교차검증"), ("captions", "화면 자막 확인"), ("critic", "화자 비평(선택)"), ("tcritic", "번역 비평"), ("fit", "길이 맞춤"), ("emotion", "감정 태그"), ("rules", "규칙 검수"), ("export", "최종 엑셀"), ("review", "확인 목록")]
 
-app = FastAPI()
+app = FastAPI(title="auto-dubscript-sheet")
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 QUEUE, RUNNING, LOCK = [], {}, threading.Lock()
 # steps that can be switched off per episode (web_state.json key → ct.run --no-xxx); on by default

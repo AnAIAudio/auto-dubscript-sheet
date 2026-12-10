@@ -1,4 +1,4 @@
-/* JW TOOL · design A "calm light" in the AnAI logo colours (2026-11-30): pink → coral like the logo, soft pink instead of grey */
+/* auto-dubscript-sheet · design A "calm light" in the AnAI logo colours (2026-11-30): pink → coral like the logo, soft pink instead of grey */
 :root {
   color-scheme: light;
   --bg: #FFF6FA; --card: #fff; --ink: #2A1B24; --mute: #8B6F7E; --line: #F6DCE8; --soft: #FFF9FC;
@@ -17,7 +17,7 @@ a { color: var(--acc); }
   position: sticky; top: 0; height: 100vh; overflow-y: auto; }
 .brand { display: flex; gap: 10px; align-items: center; padding: 2px 8px 18px; text-decoration: none; color: var(--ink); }
 .brand img { width: 40px; height: 40px; display: block; flex: none; filter: drop-shadow(0 2px 4px rgba(255, 78, 94, .3)); }
-.brand b { display: block; font-size: 17px; letter-spacing: .04em; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.brand b { display: block; font-size: 16px; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .brand small { display: block; color: var(--mute); font-size: 11px; margin-top: -2px; }
 .agent-btn { display: block; margin: 0 0 6px; padding: 12px 12px; border-radius: 12px; text-decoration: none; color: #fff;
   background: linear-gradient(135deg, #FF7EC8 0%, #FF4E5E 100%); box-shadow: 0 4px 14px rgba(255, 78, 94, .25); }

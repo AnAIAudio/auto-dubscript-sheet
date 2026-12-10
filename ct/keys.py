@@ -35,7 +35,7 @@ def ask_dialog(label):
     """Native macOS input box (Cmd+V works, input hidden). Returns None if cancelled."""
     script = (
         f'display dialog "{label} API 키를 붙여 넣으세요 (⌘V)" default answer "" with hidden answer '
-        f'with title "JWTool 연결" buttons {{"취소", "저장"}} default button "저장"'
+        f'with title "auto-dubscript-sheet 연결" buttons {{"취소", "저장"}} default button "저장"'
         '\nreturn text returned of result'
     )
     result = subprocess.run(["/usr/bin/osascript", "-e", script], capture_output=True, text=True)
@@ -55,7 +55,7 @@ def store_interactively(name):
               f"허용되지 않는 글자 {odd or '없음'}. 다른 값(예: 이름·프로젝트명)이 복사됐는지 확인하세요.")
         return False
     command = (f'add-generic-password -U -a {ACCOUNT} -s {SERVICES[name]["keychain"]} '
-               f'-l "JWTool {name}" -w "{value}"\n')
+               f'-l "auto-dubscript-sheet {name}" -w "{value}"\n')
     result = subprocess.run(["/usr/bin/security", "-i"], input=command, capture_output=True, text=True)
     return result.returncode == 0 and get(name) == value
 

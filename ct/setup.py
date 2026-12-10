@@ -15,7 +15,7 @@ from urllib.request import Request, urlopen
 
 from . import keys
 
-USER_AGENT = "jwtool-setup/0.1"
+USER_AGENT = "auto-dubscript-sheet-setup/0.1"
 
 
 def fetch(url, headers):

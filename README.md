@@ -1,4 +1,4 @@
-# JW TOOL · 더빙 시트 자동 제작 툴
+# auto-dubscript-sheet · 더빙 시트 자동 제작 툴
 
 한국어 영상을 넣으면 **화자 + 번역 대사**가 채워진 더빙 시트(엑셀)를 만들어요.
 번역 언어는 멕시코 스페인어(`es-MX`)가 기본이고, 브라질 포르투갈어(`pt-BR`)도 같은 흐름으로 돌아가요.
@@ -33,14 +33,14 @@ claude auth login
 ### ② 툴 받기
 **쉬운 방법 (GitHub Desktop)**
 1. [desktop.github.com](https://desktop.github.com)에서 GitHub Desktop을 설치하고 GitHub 계정으로 로그인해요.
-2. **File → Clone Repository** → 목록에서 `jwtool-anai-dev/jw-tool` → **Clone**
+2. **File → Clone Repository** → 목록에서 `AnAIAudio/auto-dubscript-sheet` → **Clone**
 3. 받은 폴더로 터미널을 열어요 (기본 위치):
 ```bash
-cd ~/Documents/GitHub/jw-tool
+cd ~/Documents/GitHub/auto-dubscript-sheet
 ```
 **터미널에 익숙하면** (git이 GitHub에 로그인돼 있을 때):
 ```bash
-git clone https://github.com/jwtool-anai-dev/jw-tool.git && cd jw-tool
+git clone https://github.com/AnAIAudio/auto-dubscript-sheet.git && cd auto-dubscript-sheet
 ```
 
 ### ③ 설치 스크립트 실행
@@ -51,8 +51,8 @@ bash 처음설치.command
 1. 설치 스크립트가 uv를 준비하고 Python 3.11 환경을 만들어요. `uv.lock`에 기록된 패키지와 소리 모델도 받아요 (10분 정도).
 2. Claude 로그인을 확인해요. ✗가 나오면 ①을 다시 하세요.
 3. **Groq 키:** 브라우저에 Groq 키 페이지가 자동으로 열려요.
-   - **Create API Key** → 이름은 아무거나(예: `jwtool`) → 나온 키(`gsk_`로 시작)를 **복사**
-   - Mac에 뜬 "JWTool 연결" 창에 **⌘V로 붙여넣고 저장**
+   - **Create API Key** → 이름은 아무거나(예: `auto-dubscript-sheet`) → 나온 키(`gsk_`로 시작)를 **복사**
+   - Mac에 뜬 "auto-dubscript-sheet 연결" 창에 **⌘V로 붙여넣고 저장**
    - 키는 Mac 키체인에만 저장돼요. 파일이나 채팅에 붙여넣지 마세요.
 4. Gemini는 물어보면 **엔터(=안 함)**를 눌러도 돼요.
 5. 자동 테스트가 끝나면 결과 표가 나와요.
@@ -69,10 +69,10 @@ bash 처음설치.command
 
 ### ④ 실행
 ```bash
-./"JW TOOL 실행.command"
+./"auto-dubscript-sheet 실행.command"
 ```
 브라우저에 **http://127.0.0.1:8790** 이 열려요. 터미널 창을 닫으면 툴도 꺼져요.
-Finder에서 `JW TOOL 실행.command`를 더블클릭해도 돼요.
+Finder에서 `auto-dubscript-sheet 실행.command`를 더블클릭해도 돼요.
 - 왼쪽 아래에 **Groq·Claude 초록 점**이 보이면 API 연결이 정상이에요.
 - 첫 작품은 왼쪽 위 **🤖 에이전트**에서 제목을 넣어 시작해요.
 - 첫 회차를 돌릴 때 화자 모델(85MB)을 한 번 자동으로 받아요.
@@ -219,5 +219,5 @@ Finder에서 `JW TOOL 실행.command`를 더블클릭해도 돼요.
 ## 7. 맥 전용인 부분 (다른 OS로 옮길 때)
 - `ct/keys.py` (키체인)
 - `tools/ocr` (Apple Vision)
-- `ct/claude_cli.py` (Claude 앱 경로. `JWTOOL_CLAUDE` 환경 변수로 지정할 수 있어요)
+- `ct/claude_cli.py` (Claude 앱 경로. `AUTO_DUBSCRIPT_SHEET_CLAUDE` 환경 변수로 지정할 수 있어요)
 - `*.command` 실행 파일

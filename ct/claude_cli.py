@@ -14,7 +14,7 @@ APP_CLI_GLOB = str(Path.home() / "Library/Application Support/Claude/claude-code
 
 
 def executable():
-    override = os.environ.get("JWTOOL_CLAUDE")
+    override = os.environ.get("AUTO_DUBSCRIPT_SHEET_CLAUDE") or os.environ.get("JWTOOL_CLAUDE")
     if override:
         return override
     found = shutil.which("claude")
@@ -23,7 +23,7 @@ def executable():
     bundled = sorted(glob.glob(APP_CLI_GLOB), key=lambda p: [int(x) if x.isdigit() else x
                                                               for x in Path(p).parts[-6].split(".")])
     if not bundled:
-        raise RuntimeError("Claude Code CLI를 찾지 못했어요. JWTOOL_CLAUDE에 경로를 지정하세요.")
+        raise RuntimeError("Claude Code CLI를 찾지 못했어요. AUTO_DUBSCRIPT_SHEET_CLAUDE에 경로를 지정하세요.")
     return bundled[-1]
 
 
