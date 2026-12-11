@@ -1,28 +1,58 @@
-"""Token saving (2026-12-01): reasons only when needed, compact input, capped research turns."""
+"""토큰 절약 검증(2026-12-01). 필요한 사유만 출력하고 입력을 압축하며 웹 조사 왕복 횟수를 제한한다."""
 
 import json
 
-from ct import agent, claude_cli, translate
+from ct.services import claude_cli
+from ct.shows import agent
+from ct.translation import translate
 
 
 def test_reason_and_fix_are_optional():
-    assert translate.SCHEMA["properties"]["rows"]["items"]["required"] == ["n", "speaker", "es"]
+    assert translate.SCHEMA["properties"]["rows"]["items"]["required"] == [
+        "n",
+        "speaker",
+        "es",
+    ]
 
 
 def test_compact_rows_without_voices():
     attached = [{"n": 1, "start_ms": 0, "end_ms": 2000, "ko": "안녕", "flags": []}]
     no_voice = [{"n": 1, "voice_guess": "", "level": "low", "votes": {}, "flags": []}]
-    voiced = [{"n": 1, "voice_guess": "SUNNY", "level": "mid",
-               "votes": {"SUNNY": 0.512, "TOTO": 0.3, "M.J": 0.1, "S.Y": 0.0}, "flags": []}]
+    voiced = [
+        {
+            "n": 1,
+            "voice_guess": "SUNNY",
+            "level": "mid",
+            "votes": {"SUNNY": 0.512, "TOTO": 0.3, "M.J": 0.1, "S.Y": 0.0},
+            "flags": [],
+        }
+    ]
     assert "voice" not in translate.build_rows(attached, no_voice)[0]
-    assert translate.build_rows(attached, voiced)[0]["voice"]["votes"] == {"SUNNY": 0.51, "TOTO": 0.3}
+    assert translate.build_rows(attached, voiced)[0]["voice"]["votes"] == {
+        "SUNNY": 0.51,
+        "TOTO": 0.3,
+    }
 
 
 def test_final_row_without_reason(monkeypatch, tmp_path):
     attached = [{"n": 1, "start_ms": 0, "end_ms": 2000, "ko": "안녕", "flags": []}]
-    speakers = [{"n": 1, "voice_guess": "SUNNY", "level": "auto", "votes": {"SUNNY": 0.9}, "flags": []}]
-    monkeypatch.setattr(claude_cli, "ask", lambda prompt, schema, model: (
-        {"rows": [{"n": 1, "speaker": "SUNNY", "es": "Hola."}], "roles": []}, {"duration_ms": 1}))
+    speakers = [
+        {
+            "n": 1,
+            "voice_guess": "SUNNY",
+            "level": "auto",
+            "votes": {"SUNNY": 0.9},
+            "flags": [],
+        }
+    ]
+    monkeypatch.setattr(
+        claude_cli,
+        "ask",
+        lambda prompt, schema, model: (
+            {"rows": [{"n": 1, "speaker": "SUNNY", "es": "Hola."}], "roles": []},
+            {"duration_ms": 1},
+        ),
+    )
     final, _ = translate.translate(tmp_path, attached, speakers)
     assert final[0]["speaker_reason"] == "" and final[0]["context_fix"] == ""
 
@@ -35,7 +65,14 @@ def test_research_turns_capped(monkeypatch, tmp_path):
         return {"findings": [], "searched": []}, {}
 
     (tmp_path / "research").mkdir()
-    agent._cached_ask(tmp_path, "people", "검색 예산 최대 28번", agent.RESEARCH_SCHEMA, ask, ("WebSearch",))
+    agent._cached_ask(
+        tmp_path,
+        "people",
+        "검색 예산 최대 28번",
+        agent.RESEARCH_SCHEMA,
+        ask,
+        ("WebSearch",),
+    )
     assert seen["max_turns"] == agent.RESEARCH_MAX_TURNS == 40
     assert "{budget}" not in agent.RESEARCH_RULES.replace("{budget}", "28")
 
@@ -45,9 +82,16 @@ def test_cli_passes_max_turns(monkeypatch):
 
     class Done:
         returncode, stderr = 0, b""
-        stdout = json.dumps({"structured_output": {"ok": True}, "num_turns": 3}).encode()
+        stdout = json.dumps(
+            {"structured_output": {"ok": True}, "num_turns": 3}
+        ).encode()
 
+    monkeypatch.setattr(claude_cli.keys, "get", lambda name: "test-oauth")
     monkeypatch.setattr(claude_cli, "executable", lambda: "claude")
-    monkeypatch.setattr(claude_cli.subprocess, "run", lambda args, **kw: calls.setdefault("args", args) and Done())
+    monkeypatch.setattr(
+        claude_cli.subprocess,
+        "run",
+        lambda args, **kw: calls.setdefault("args", args) and Done(),
+    )
     claude_cli.ask("x", {}, tools=("WebSearch",), max_turns=40)
     assert calls["args"][calls["args"].index("--max-turns") + 1] == "40"

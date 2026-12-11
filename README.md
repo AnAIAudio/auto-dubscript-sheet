@@ -1,4 +1,4 @@
-# auto-dubscript-sheet · 더빙 시트 자동 제작 툴
+# DubNote · 더빙 시트 자동 제작 툴
 
 한국어 영상을 넣으면 **화자 + 번역 대사**가 채워진 더빙 시트(엑셀)를 만들어요.
 번역 언어는 멕시코 스페인어(`es-MX`)가 기본이고, 브라질 포르투갈어(`pt-BR`)도 같은 흐름으로 돌아가요.
@@ -8,87 +8,70 @@
 
 ---
 
-## 1. 설치 (처음 한 번, 약 20분)
+## 1. Docker 설치와 실행
 
-### 준비물 체크
-| | 필요한 것 | 없으면 |
-|---|---|---|
-| ☐ | Mac (macOS 12 이상, 인텔·애플 실리콘) | macOS 12에서는 `realpath`도 필요해요. Homebrew를 쓰면 `brew install coreutils`로 설치하세요. [uv의 macOS 지원 안내](https://docs.astral.sh/uv/reference/policies/platforms/#macos-versions) |
-| ☐ | **Claude 유료 구독** (Pro 이상) 계정 | 회사에 요청. 무료 플랜은 안 돼요 |
-| ☐ | **GitHub 계정** + 저장소 초대 수락 | 초대 메일의 **Join** 클릭 |
-| ☐ | **Groq 계정** (무료) | [console.groq.com](https://console.groq.com) 가입. 키는 설치 중에 만들어요 |
-| ☐ | (선택) Google 계정 | Gemini 키용이에요. 없어도 툴은 돌아가요 |
+Windows와 macOS는 Docker Desktop의 Linux 컨테이너 모드, Linux는 Docker Engine과 Compose v2 이상을 사용합니다. 실행 이미지는 Linux AMD64입니다. Python 3.11, CPU용 PyTorch, Claude Code CLI, 한국어·영어 Tesseract, PANNs 모델을 이미지에 포함합니다.
 
-### ① Claude Code 설치·로그인 (터미널)
-```bash
-curl -fsSL https://claude.ai/install.sh | bash
-```
-**새 터미널 창**을 열고:
-```bash
-claude auth login
-```
-브라우저가 열리면 Claude 계정으로 로그인해요. 터미널에 `Login successful`이 나오면 끝이에요.
-(`claude: command not found`가 나오면 터미널을 껐다 켜고 다시 해 보세요.)
+### AWS 인증 설정
 
-### ② 툴 받기
-**쉬운 방법 (GitHub Desktop)**
-1. [desktop.github.com](https://desktop.github.com)에서 GitHub Desktop을 설치하고 GitHub 계정으로 로그인해요.
-2. **File → Clone Repository** → 목록에서 `AnAIAudio/auto-dubscript-sheet` → **Clone**
-3. 받은 폴더로 터미널을 열어요 (기본 위치):
-```bash
-cd ~/Documents/GitHub/auto-dubscript-sheet
-```
-**터미널에 익숙하면** (git이 GitHub에 로그인돼 있을 때):
-```bash
-git clone https://github.com/AnAIAudio/auto-dubscript-sheet.git && cd auto-dubscript-sheet
-```
+AWS Secrets Manager에 다음 필드를 가진 JSON 시크릿 하나를 만듭니다. 이름과 리전은 자유롭게 정할 수 있습니다.
 
-### ③ 설치 스크립트 실행
-```bash
-bash setup.command
-```
-화면 안내대로 따라가면 돼요. 직접 할 일은 **키 붙여넣기 한 번**뿐이에요.
-1. 설치 스크립트가 uv를 준비하고 Python 3.11 환경을 만들어요. `uv.lock`에 기록된 패키지와 소리 모델도 받아요 (10분 정도).
-2. Claude 로그인을 확인해요. ✗가 나오면 ①을 다시 하세요.
-3. **Groq 키:** 브라우저에 Groq 키 페이지가 자동으로 열려요.
-   - **Create API Key** → 이름은 아무거나(예: `auto-dubscript-sheet`) → 나온 키(`gsk_`로 시작)를 **복사**
-   - Mac에 뜬 "auto-dubscript-sheet 연결" 창에 **⌘V로 붙여넣고 저장**
-   - 키는 Mac 키체인에만 저장돼요. 파일이나 채팅에 붙여넣지 마세요.
-4. Gemini는 물어보면 **엔터(=안 함)**를 눌러도 돼요.
-5. 자동 테스트가 끝나면 결과 표가 나와요.
-
-```
-──────── 설치 결과 ────────
-  파이썬·패키지   ✓
-  Claude 로그인   ✓
-  Groq 키         ✓
-  Gemini 키       – (선택, 건너뜀)
-  시험            ✓
-```
-**✓ 세 개(Claude, Groq, 시험)면 설치 끝이에요.** ✗가 있으면 안내대로 고치고 `bash setup.command`를 다시 실행하세요. 끝난 단계는 금방 지나가요.
-
-### ④ 실행
-```bash
-./start.command
-```
-브라우저에 **http://127.0.0.1:8790** 이 열려요. 터미널 창을 닫으면 툴도 꺼져요.
-Finder에서 `start.command`를 더블클릭해도 돼요.
-- 왼쪽 아래에 **Groq·Claude 초록 점**이 보이면 API 연결이 정상이에요.
-- 첫 작품은 왼쪽 위 **🤖 에이전트**에서 제목을 넣어 시작해요.
-- 첫 회차를 돌릴 때 화자 모델(85MB)을 한 번 자동으로 받아요.
-
-### 막힐 때
-| 증상 | 해결 |
+| 필드 | 용도 |
 |---|---|
-| uv 또는 파이썬·패키지 설치 실패 | 인터넷, 회사 방화벽, VPN을 확인한 뒤 `bash setup.command`를 다시 실행 |
-| Claude 로그인 ✗ | 새 터미널에서 `claude auth login` |
-| Groq 키 ✗ / `키 형식이 아니에요` | 키 전체(`gsk_…`)를 다시 복사해서 `uv run --locked python -m ct.setup --reset --only groq` |
-| 화면 왼쪽 아래 빨간 점 | 터미널에서 `uv run --locked python -m ct.setup --check` → 실패한 키만 위처럼 다시 등록 |
-| "개발자를 확인할 수 없음" 창 | Finder에서 파일 **우클릭 → 열기**, 또는 터미널에서 실행 |
-| `Address already in use` | 툴이 이미 켜져 있어요. 다른 터미널 창을 닫고 다시 실행 |
-| 시험 ✗ | 결과 화면을 캡처해서 개발 채널에 공유 |
+| `GROQ_API_KEY` | 필수. Groq 받아쓰기 키 |
+| `CLAUDE_CODE_OAUTH_TOKEN` | 필수. CLI의 `claude setup-token`으로 발급한 해당 사용자의 구독 토큰 |
+| `GEMINI_API_KEY` | 선택. Gemini 화자 교차 확인을 사용할 때 추가 |
 
-명령줄로 한 회차를 돌릴 수도 있어요: `uv run --locked python -m ct.run --show <작품> --ep <번호> --video <영상> [--template <xlsx>]`
+프로젝트 루트의 `.env`에는 아래 두 설정만 둡니다. 아래 값은 예시입니다.
+
+```dotenv
+AWS_REGION=ap-northeast-2
+DUBSCRIPT_SECRET_ID=auto-dubscript-sheet/dev
+```
+
+앱은 AWS SDK로 현재 시크릿을 읽습니다. 실행 주체에 해당 ARN의 `secretsmanager:GetSecretValue`를 부여하세요. 고객 관리형 KMS 키로 암호화한 경우에는 그 키의 `kms:Decrypt`도 필요합니다. 값은 프로세스 메모리에 5분간 캐시합니다. 토큰을 교체하면 이후 요청에서 새 값을 가져옵니다.
+
+로컬 Compose는 현재 터미널의 AWS 임시 자격 증명을 컨테이너에 전달합니다. 예를 들어 AWS CLI v2의 SSO 프로필 `dubscript`를 사용하는 경우 먼저 `aws sso login --profile dubscript`를 실행하고 **같은 터미널**에서 다음 명령을 실행합니다.
+
+PowerShell:
+
+```powershell
+$session = aws configure export-credentials --profile dubscript --format process | ConvertFrom-Json
+$env:AWS_ACCESS_KEY_ID = $session.AccessKeyId
+$env:AWS_SECRET_ACCESS_KEY = $session.SecretAccessKey
+$env:AWS_SESSION_TOKEN = $session.SessionToken
+```
+
+Bash:
+
+```bash
+eval "$(aws configure export-credentials --profile dubscript --format env)"
+```
+
+로컬 세션이 만료되면 위 절차로 갱신한 뒤 `docker compose up -d --force-recreate`를 실행합니다.
+
+### 시작과 확인
+
+```bash
+docker compose up -d --build
+docker compose exec app python -m ct.services.setup
+```
+
+브라우저에서 **http://127.0.0.1:8790** 을 엽니다. 연결 검사에서 Groq와 Claude가 준비되면 작품을 만들고 회차 파일을 올릴 수 있습니다. Gemini는 선택 사항입니다. AWS 설정 전에도 홈 화면과 `/healthz`는 열리며, 왼쪽 아래 서비스 표시에서 설정 상태를 확인할 수 있습니다. Claude 상태는 CLI가 토큰을 인식하는지 확인하며 실제 번역 요청은 회차 실행 때 보냅니다.
+
+- 로그 확인은 `docker compose logs -f app`, 종료는 `docker compose down`입니다.
+- Compose의 `data` 볼륨을 `/data`에 연결합니다. 작품·목소리는 `shows/`, 작업·업로드·엑셀은 `jobs/`, 검수 꾸러미는 `codex_review/`, 사용량은 `usage/`, 화자 모델과 캐시는 `models/`, `huggingface/`에 보관합니다. 첫 화자 분석 때 Hugging Face에서 모델을 받습니다.
+- 기존 설치의 데이터는 서버를 중지한 상태에서 백업하고 새 볼륨에 복사합니다. 예를 들어 컨테이너가 실행 중이고 작업이 없는 초기 상태에서 `docker compose cp ./shows/. app:/data/shows/`, `docker compose cp ./jobs/. app:/data/jobs/`를 실행합니다. 복사 후 `docker compose exec -u root app chown -R 10001:10001 /data/shows /data/jobs`로 쓰기 권한을 맞추고 재시작합니다. 기존 Mac 키는 AWS 시크릿에 별도로 등록합니다.
+- 창에서 검수 꾸러미를 생성하면 ZIP으로 내려받을 수 있습니다. 데이터 볼륨 삭제(`docker compose down -v`)는 작품 데이터도 제거합니다.
+
+### 개발 검증
+
+```bash
+docker build --platform linux/amd64 --target test -t dubscript-tests .
+docker run --rm dubscript-tests black --check ct tests
+docker run --rm dubscript-tests ruff check --no-cache ct tests
+docker run --rm dubscript-tests
+```
 
 ---
 
@@ -118,44 +101,44 @@ Finder에서 `start.command`를 더블클릭해도 돼요.
 | `checks.json` | 작품 금지어·이름 오표기. 공통 `rules/common_checks.json`에 더해져요 |
 | `voices/` | 출연자 목소리 은행. 작품끼리 절대 섞이지 않아요 |
 
-- **에이전트** (`ct/agent.py`): 제목과 자료를 넣으면 3명이 나눠 인터넷을 조사해요(인물·관계 / 공식 표기 / 형식·용어). 핵심 사실은 다른 출처로 한 번 더 확인하고 카드 초안을 만들어요. 근거가 없는 건 지어내지 않고 질문으로 남겨요.
+- **에이전트** (`ct/shows/agent.py`): 제목과 자료를 넣으면 3명이 나눠 인터넷을 조사해요(인물·관계 / 공식 표기 / 형식·용어). 핵심 사실은 다른 출처로 한 번 더 확인하고 카드 초안을 만들어요. 근거가 없는 건 지어내지 않고 질문으로 남겨요.
 - **사람이 승인하기 전에는** 그 작품의 회차를 처리하지 않아요.
 - **화자 코드 규칙:** 예능은 사람, 드라마는 배역 기준이에요. 5자 이하 활동명은 그대로 쓰고, 아니면 이름 이니셜(`M.J`)을 써요. 겹치면 성 이니셜을 더해요. 대사 안에서는 코드 대신 이름을 풀어 써요.
 
-### [1] 입력 검사 (`ct/inputs.py`, `ct/web.py`)
+### [1] 입력 검사 (`ct/pipeline/inputs.py`, `ct/ui/job_files.py`)
 - 영상, 템플릿 xlsx, SRT, 번역 초벌을 한꺼번에 넣어도 **종류와 언어를 내용으로 구분**해요.
 - 영어 자막·템플릿과 영상이 **같은 회차인지** 대사로 확인해요.
 - 템플릿이 없으면 줄을 직접 만들어요. 이건 검토용이고 납품용이 아니에요.
   - 영어 SRT나 번역 초벌 SRT가 있으면 **그 자막 줄대로** 나눠요(고객 시간과 1:1). 영상이 끝난 뒤에 시작하는 자막(광고 등)은 빼요.
   - 자막이 없으면 음성의 쉬는 구간으로 나눠요.
 
-### [2] 오디오 (`ct/audio.py`)
+### [2] 오디오 (`ct/media/audio.py`)
 - 소리 트랙이 여러 개면 **대사가 든 트랙을 자동으로 골라요.**
 - 16kHz 모노로 바꾸고 **겹치는 조각**으로 나눠요. 조각 경계에서 말이 잘리지 않게 하려는 거예요.
 
-### [3] 받아쓰기 · 타임코드 (`ct/asr_groq.py`, `ct/timing.py`)
-- Groq Whisper(large-v3)로 한국어를 **단어 시각까지** 받아써요. 무료 한도는 PC 전체 장부(`~/.jwtool/`)로 지켜요.
+### [3] 받아쓰기 · 타임코드 (`ct/transcription/asr_groq.py`, `ct/transcription/timing.py`)
+- Groq Whisper(large-v3)로 한국어를 **단어 시각까지** 받아써요. 무료 한도는 데이터 볼륨의 사용량 장부(`/data/usage/`)로 지켜요.
 - 템플릿 시간이 실제 말소리와 밀려 있으면 **구간별로 어긋남을 찾아 보정**해요.
 
-### [4] 줄에 대사 붙이기 (`ct/srt.py`, `ct/script_ko.py`)
+### [4] 줄에 대사 붙이기 (`ct/transcription/srt.py`, `ct/transcription/script_ko.py`)
 - 받아쓴 단어를 템플릿 각 줄에 **정확히 한 번씩** 배정해요. 중복이나 누락이 없어요.
 - 시간 없는 한글 대본이 있으면 대본의 말과 화자를 음성에 맞춰 줄에 얹어요.
 
 ### [5] 화면 자막 · 소리 단서 (번역과 동시에 진행)
-- **화면 자막** (`ct/captions.py`, `tools/ocr`): 줄마다 장면을 잘라 macOS Vision으로 글자를 읽어요. 이름표("이름 ⟋ 대사")와 출연자별 자막 색으로 화자를 확인해요. 자막 글이 그 줄의 말과 맞을 때만 인정해요.
-- **소리 단서** (`ct/sound_cues.py`): 음량 변화와 PANNs 소리 분류(웃음·한숨·외침)를 줄마다 붙여요. 감정 태그 단계에서 써요.
+- **화면 자막** (`ct/media/captions.py`): 줄마다 장면을 잘라 Tesseract으로 글자를 읽어요. 이름표("이름 ⟋ 대사")와 출연자별 자막 색으로 화자를 확인해요. 자막 글이 그 줄의 말과 맞을 때만 인정해요.
+- **소리 단서** (`ct/media/sound_cues.py`): 음량 변화와 PANNs 소리 분류(웃음·한숨·외침)를 줄마다 붙여요. 감정 태그 단계에서 써요.
 
-### [6] 목소리로 화자 (`ct/voice.py`, `ct/speaker.py`, `ct/enroll.py`)
+### [6] 목소리로 화자 (`ct/speakers/voice.py`, `ct/speakers/speaker.py`, `ct/speakers/enroll.py`)
 - 줄마다 **ECAPA 목소리 지문**을 만들어 목소리 은행과 비교해요(kNN 투표).
 - 차이가 크면 "자동", 애매하면 "중간·약함"으로 확신도를 매겨요.
 - 첫 회차라 목소리가 없으면 **화면 이름표 줄로 목소리를 자동 등록**해요.
 - 사람이 검토에서 확신한 줄은 **견본**으로 은행에 더해서, 회차가 쌓일수록 정확해져요.
 
-### [7] 번역 + 화자 최종 판단 (`ct/translate.py`, `ct/briefing.py`, `ct/lang.py`)
+### [7] 번역 + 화자 최종 판단 (`ct/translation/translate.py`, `ct/translation/briefing.py`, `ct/translation/lang.py`)
 - **회차 브리핑:** 번역 전에 그 회차의 장소, 미션, 게스트, 용어를 인터넷에서 찾아 번역 메모로 넣어요.
 - Claude가 작품 카드, 말투 지침, 관계(tú/usted), 목소리 확신도, 자막 단서를 함께 보고 **더빙용 대사와 최종 화자**를 정해요.
 - 묶음으로 나눠 병렬 처리하고, 묶음마다 캐시해요. 다시 돌리면 바뀐 묶음만 다시 해요.
-- 언어는 `ct/lang.py`의 표 하나로 바뀌어요. 프롬프트와 규칙이 그 언어로 바뀌어요.
+- 언어는 `ct/translation/lang.py`의 표 하나로 바뀌어요. 프롬프트와 규칙이 그 언어로 바뀌어요.
 
 ### [8] 비평 · 검증 (모두 "찾기 → 다른 호출로 검증" 2단 구조)
 | 단계 | 하는 일 | 기본 |
@@ -169,17 +152,17 @@ Finder에서 `start.command`를 더블클릭해도 돼요.
 
 회차 화면에서 회차별로 끄고 켤 수 있어요.
 
-### [9] 규칙 검사 (`ct/rules.py`, AI 없이 코드로)
+### [9] 규칙 검사 (`ct/translation/rules.py`, AI 없이 코드로)
 - 금지어, 남은 외국어, 이름 오표기, 화자 값 형식, 빈칸, 초당 글자 수를 검사해요.
 - **괄호 자막 줄**: 영어가 괄호뿐인 줄(`(Day 1)`)은 화면 글씨라 화자를 비우고 괄호 번역만 써요. 괄호와 대사가 섞인 줄은 `(괄호 번역), 대사` 순서로 쓰고 화자는 말한 사람이에요.
 - 초당 글자 수는 **말하는 부분만** 세요(괄호 자막은 읽지 않으니 빼요). 길이 맞춤도 말 부분만 줄여요.
 - 규칙은 `rules/`(공통, 언어별)와 작품 `checks.json`을 합쳐서 써요.
 
-### [10] 엑셀 (`ct/export.py`, `ct/xlsx_guard.py`)
+### [10] 엑셀 (`ct/workbooks/export.py`, `ct/workbooks/xlsx_guard.py`)
 - **고객 템플릿 복사본**에 화자와 대사만 채워요. 번호, 시간, 양식은 건드리지 않아요.
 - 저장한 뒤 다시 읽어서 원본과 비교해요(재검사).
 
-### [11] 확인 목록 (`ct/review_list.py`, `ct/review_apply.py`)
+### [11] 확인 목록 (`ct/review/review_list.py`, `ct/review/review_apply.py`)
 - 사람이 들어볼 줄만 위험한 순서로 골라 줘요. **1순위는 최대 20줄**, 2순위는 화자 약함, 3순위는 길이·중간 확신이에요.
 - 웹 화면에서 원음을 들으며 고치고 **반영**하면, 그 결과로 목소리 은행(`learning.py`)과 말투 규칙 제안(`style_learning.py`)이 업데이트돼요.
 - **Codex 최종 검수 (선택):** 다른 AI에게 검수 꾸러미를 주고 고칠 제안만 받아요. 시트는 직접 고치지 않아요.
@@ -192,32 +175,36 @@ Finder에서 `start.command`를 더블클릭해도 돼요.
 - **납품 양식은 절대 바꾸지 않아요.** 채운 뒤 다시 읽어서 확인해요.
 - **작품끼리 섞이지 않아요.** 카드, 규칙, 목소리가 작품마다 따로 있어요.
 - **사용량 절약:** 캐시, 묶음 처리, 필요한 줄만 보내기를 써요. Claude는 구독으로만 써요.
-- 기술과 결정 이유는 툴 화면의 **⚙ 설계 노트**(`ct/design_notes.json`)에 하나씩 정리돼 있어요.
+- 기술과 결정 이유는 툴 화면의 **⚙ 설계 노트**(`ct/ui/design_notes.json`)에 하나씩 정리돼 있어요.
 
 ---
 
 ## 5. 데이터와 보안
-- **외부로 나가는 것:** Groq(받아쓰기용 오디오 조각), Claude(대사 텍스트), Gemini(선택, 장면 오디오)뿐이에요. **영상 파일은 어디에도 올리지 않아요.** Hugging Face는 모델만 내려받아요.
-- **키**는 macOS 키체인에만 있어요(`ct/keys.py`). 파일, 로그, 명령줄에 남지 않아요.
+- 영상·자료는 Docker Compose의 `data` 볼륨에 저장합니다. Groq는 받아쓰기용 오디오, Claude는 대사·조사 자료, 선택한 경우 Gemini는 장면 오디오를 받습니다.
+- Groq·Gemini 키와 Claude 구독 토큰은 AWS Secrets Manager에서 런타임에 읽습니다.
 - `shows/`, `jobs/`, 영상, 시트는 **저장소에 올리지 않아요** (`.gitignore`). 회사 영상은 공개 도구에 올리지 마세요.
 - 대사 전체를 OpenAI/Codex로 보내려면 회사 승인이 필요해요.
 
 ---
 
 ## 6. 폴더 지도
+
 | 위치 | 내용 |
 |---|---|
-| `ct/run.py` | 파이프라인 순서 (위 1~11단계) |
-| `ct/web.py`, `ct/web_static/` | 웹 화면 (FastAPI + 순수 JS) |
-| `ct/*.py` | 단계별 모듈 (위 표의 파일 이름 참고) |
+| `ct/web.py` | 앱 진입점. Docker가 `python -m ct.web`으로 웹 서버를 시작합니다. |
+| `ct/ui/` | 도메인별 웹 API(`routers/`), 화면 파일(`static/`), 설계 노트 |
+| `ct/pipeline/` | 회차 입력 검사와 전체 작업 순서(`run.py`) |
+| `ct/shows/` | 작품 카드, 출연자 정보와 작품별 설정 |
+| `ct/media/` | 오디오 추출, 화면 자막 OCR, 음향 분석 |
+| `ct/transcription/` | 받아쓰기, 자막·대본 읽기, 대사와 시간 맞추기 |
+| `ct/speakers/` | 화자 등록·식별, 음성 견본과 판별 결과 검증 |
+| `ct/translation/` | 번역, 언어별 규칙, 번역 검수, 대사 길이와 감정 태그 |
+| `ct/review/` | 검토 목록, 수정 사항 반영, 검토 결과 학습 |
+| `ct/workbooks/` | 납품 엑셀 작성과 서식 보존 검사 |
+| `ct/services/` | 외부 서비스 인증, Claude CLI 호출, 연결 상태 확인 |
+| `ct/core/` | Docker 실행 환경 확인, 공통 경로와 파일 처리 |
 | `rules/` | 언어별 공통 말투·검사 규칙 |
-| `tests/` | 가짜 작품 카드로 실행하는 테스트 → `uv run --locked python -m pytest -q` |
-| `pyproject.toml`, `uv.lock` | Python 버전과 의존성 설정, 설치할 패키지 버전 기록. 저장소 루트에서 `uv sync --locked`로 개발 환경을 설치해요 |
-| `tools/ocr` | macOS Vision 글자 인식 (원본 `ocr.swift`, 인텔·애플 실리콘 겸용) |
-| 폴더 밖 | 키: 키체인 · 소리 모델: `~/panns_data/` · 사용량 장부: `~/.jwtool/` · 화자 모델: `models/ecapa/` (첫 사용 때 자동으로 받아요) |
-
-## 7. 맥 전용인 부분 (다른 OS로 옮길 때)
-- `ct/keys.py` (키체인)
-- `tools/ocr` (Apple Vision)
-- `ct/claude_cli.py` (Claude 앱 경로. `AUTO_DUBSCRIPT_SHEET_CLAUDE` 환경 변수로 지정할 수 있어요)
-- `*.command` 실행 파일
+| `tests/` | 가짜 작품 카드로 실행하는 테스트 → `docker run --rm dubscript-tests` |
+| `pyproject.toml`, `uv.lock` | Python 버전과 의존성 설정, 설치할 패키지 버전 기록. 이미지를 빌드할 때 uv로 설치해요 |
+| `Dockerfile`, `compose.yaml` | Linux 컨테이너 이미지와 로컬 실행 설정 |
+| `/data` | 작품, 회차, 모델 캐시, 사용량 장부를 보존하는 볼륨 |

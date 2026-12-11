@@ -1,6 +1,7 @@
 import numpy as np
 
-from ct import captions, review_list
+from ct.media import captions
+from ct.review import review_list
 
 
 def line(text, y=0.1, conf=0.9):
@@ -8,19 +9,23 @@ def line(text, y=0.1, conf=0.9):
 
 
 def test_name_tags_are_read_even_when_ocr_mangles_them():
-    assert captions.identify("토토킹") == "TOTO"            # one jamo wrong
+    assert captions.identify("토토킹") == "TOTO"  # 자모 하나를 잘못 읽은 경우
     assert captions.identify("김민준") == "MJ"
     assert captions.identify("직원") == "STAFF"
     assert captions.identify("배고프다") is None
-    found = captions.parse([line("토토킹 / 이거 일단 먼저 할까요?")], "이거 일단 먼저 할까요?")
+    found = captions.parse(
+        [line("토토킹 / 이거 일단 먼저 할까요?")], "이거 일단 먼저 할까요?"
+    )
     assert found["code"] == "TOTO" and found["match"] > 0.8
     glued = captions.parse([line("김민준ㅈ…제가... 저...")], "제가, 저")
     assert glued["code"] == "MJ"
 
 
 def test_tag_left_from_another_line_does_not_count():
-    found = captions.parse([line("이서연 / 우와 대박이다")], "그럼 내일 몇 시에 출발해?")
-    assert found and found["match"] < captions.MIN_MATCH          # read() drops it
+    found = captions.parse(
+        [line("이서연 / 우와 대박이다")], "그럼 내일 몇 시에 출발해?"
+    )
+    assert found and found["match"] < captions.MIN_MATCH  # read()가 이 항목을 제외한다.
 
 
 def test_colour_map_is_learned_from_tags_and_needs_distinct_colours():
@@ -43,22 +48,43 @@ def test_colour_map_is_learned_from_tags_and_needs_distinct_colours():
     assert set(means) == set(bins)
     assert captions.color_label(hist(5), means)[0] == "MJ"
     assert captions.color_label(None, means) is None
-    shared = captions.learn_colors({**hists, **{100 + i: hist(10) for i in range(6)}},
-                                   {**tagged, **{100 + i: "MJ" for i in range(6)}})
-    assert "MJ" not in shared or "SUNNY" not in shared      # two people with one colour are not trusted
+    shared = captions.learn_colors(
+        {**hists, **{100 + i: hist(10) for i in range(6)}},
+        {**tagged, **{100 + i: "MJ" for i in range(6)}},
+    )
+    assert (
+        "MJ" not in shared or "SUNNY" not in shared
+    )  # 둘이 같은 색을 쓰면 화자 판정에 사용하지 않는다.
 
 
 def row(n, speaker, guess, level, flags=()):
-    return {"n": n, "speaker": speaker, "voice_guess": guess, "voice_level": level, "flags": list(flags),
-            "es": "Hola", "ko": "안녕", "en": "Hi"}
+    return {
+        "n": n,
+        "speaker": speaker,
+        "voice_guess": guess,
+        "voice_level": level,
+        "flags": list(flags),
+        "es": "Hola",
+        "ko": "안녕",
+        "en": "Hi",
+    }
 
 
 def test_apply_tag_decides_colour_defers_to_sure_voice():
-    final = [row(1, "SUNNY", "SUNNY", "low"), row(2, "SUNNY", "SUNNY", "auto"), row(3, "SY", "SY", "auto"),
-             row(4, "TOTO", "TOTO", "mid"), row(5, "MJ", "MJ", "low")]
-    found = {"1": {"code": "TOTO", "how": "tag", "name": "토토킹"}, "2": {"code": "SY", "how": "color"},
-             "3": {"code": "SY", "how": "color"}, "4": {"code": "STAFF", "how": "tag", "name": "직원"},
-             "5": {"code": "SY", "how": "color"}}
+    final = [
+        row(1, "SUNNY", "SUNNY", "low"),
+        row(2, "SUNNY", "SUNNY", "auto"),
+        row(3, "SY", "SY", "auto"),
+        row(4, "TOTO", "TOTO", "mid"),
+        row(5, "MJ", "MJ", "low"),
+    ]
+    found = {
+        "1": {"code": "TOTO", "how": "tag", "name": "토토킹"},
+        "2": {"code": "SY", "how": "color"},
+        "3": {"code": "SY", "how": "color"},
+        "4": {"code": "STAFF", "how": "tag", "name": "직원"},
+        "5": {"code": "SY", "how": "color"},
+    }
     assert captions.apply(final, found) == 2
     assert final[0]["speaker"] == "TOTO" and "caption_set_tag" in final[0]["flags"]
     assert final[1]["speaker"] == "SUNNY" and "caption_disagrees" in final[1]["flags"]
@@ -69,15 +95,30 @@ def test_apply_tag_decides_colour_defers_to_sure_voice():
 
 def test_caption_confirmed_lines_skip_the_voice_check():
     tpl = [{"n": i, "start": "00:00:01,000", "end": "00:00:02,000"} for i in (1, 2)]
-    final = [row(1, "SUNNY", "SUNNY", "low", ["caption_ok"]), row(2, "SUNNY", "SUNNY", "low")]
+    final = [
+        row(1, "SUNNY", "SUNNY", "low", ["caption_ok"]),
+        row(2, "SUNNY", "SUNNY", "low"),
+    ]
     listed = {i["n"]: i for i in review_list.build(final, tpl, [])}
     assert 1 not in listed and listed[2]["priority"] == 2
 
 
 def test_a_tag_that_fits_two_people_is_not_trusted(monkeypatch):
-    from ct import show
-    fake = type("S", (), {"aliases": {"SUNNY": ("써니", "한별이"), "S.Y": ("이서연", "별이")}, "roles": {}})()
+    from ct.shows import show
+
+    fake = type(
+        "S",
+        (),
+        {
+            "aliases": {"SUNNY": ("써니", "한별이"), "S.Y": ("이서연", "별이")},
+            "roles": {},
+        },
+    )()
     monkeypatch.setattr(show, "current", lambda: fake)
-    assert captions.identify("별이") == "S.Y"            # exact wins over a close match
+    assert (
+        captions.identify("별이") == "S.Y"
+    )  # 근사 일치보다 정확히 일치하는 이름을 우선한다.
     assert captions.identify("한별이") == "SUNNY"
-    assert captions.identify("핸별이") is None           # misread 한별이, but closer to 별이: too close to call
+    assert (
+        captions.identify("핸별이") is None
+    )  # ‘한별이’를 잘못 읽었지만 ‘별이’에도 가까워 둘 중 하나로 확정하기 어렵다.

@@ -3,6 +3,7 @@
 __pycache__/
 *.pyc
 .pytest_cache/
+.ruff_cache/
 .DS_Store
 
 # 작품 데이터 (회사 영상·대사·목소리) — 저장소에 올리지 않음
@@ -11,5 +12,6 @@ jobs/*
 shows/*
 !shows/.gitkeep
 
-# 큰 모델 파일 (setup.command가 자리 잡음 · ECAPA는 없으면 Hugging Face에서 자동 받음)
+# 로컬 모델 및 Docker 설정
 models/
+.env

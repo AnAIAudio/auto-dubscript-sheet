@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="44 -45.5 540 540" role="img" aria-label="AnAI">
+  <!-- 한국콘텐츠진흥원 웰콘의 AnAI 공개 로고를 참고해 같은 도형과 원본에서 추출한 색으로 다시 그린 마크 -->
+  <defs>
+    <linearGradient id="g" gradientUnits="userSpaceOnUse" x1="44" y1="-45.5" x2="584" y2="494.5">
+      <stop offset="0" stop-color="#FF7EC8"/><stop offset=".55" stop-color="#FF76BB"/><stop offset="1" stop-color="#FF4E5E"/>
+    </linearGradient>
+  </defs>
+  <rect x="44" y="-45.5" width="540" height="540" rx="120" fill="url(#g)"/>
+  <g fill="#fff">
+    <path d="M116 212.5 L219 90 L219 335 Z"/>
+    <path d="M338 89 A124.9 124.9 0 0 0 338 336 Z"/>
+    <path d="M512 52 A162.5 162.5 0 0 0 512 377 L512 284 A70 70 0 0 1 512 144 Z"/>
+  </g>
+</svg>

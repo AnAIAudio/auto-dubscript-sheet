@@ -1,0 +1,22 @@
+services:
+  app:
+    build: .
+    platform: linux/amd64
+    ports:
+      - "127.0.0.1:8790:8790"
+    environment:
+      AWS_DEFAULT_REGION: ${AWS_REGION:-ap-northeast-2}
+      DUBSCRIPT_SECRET_ID: ${DUBSCRIPT_SECRET_ID:-}
+      AWS_ACCESS_KEY_ID:
+      AWS_SECRET_ACCESS_KEY:
+      AWS_SESSION_TOKEN:
+    volumes:
+      - data:/data
+    init: true
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8790/healthz', timeout=2)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+volumes:
+  data:

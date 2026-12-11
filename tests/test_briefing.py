@@ -1,11 +1,19 @@
-from ct import briefing
+from ct.translation import briefing
 
 
 def fake_answer(**over):
-    a = {"found": True, "summary_ko": "시장 먹방 미션", "places": ["Mercado central"],
-         "missions": ["comer en el mercado"], "people": [{"who_ko": "시장 상인", "code_hint": "VENDEDOR 1", "note_ko": "영어"}],
-         "terms": [{"ko": "떡볶이", "es": "tteokbokki"}], "notes_es": ["El vendedor habla en inglés."] * 20,
-         "sources": ["https://example.test/ep10"]}
+    a = {
+        "found": True,
+        "summary_ko": "시장 먹방 미션",
+        "places": ["Mercado central"],
+        "missions": ["comer en el mercado"],
+        "people": [
+            {"who_ko": "시장 상인", "code_hint": "VENDEDOR 1", "note_ko": "영어"}
+        ],
+        "terms": [{"ko": "떡볶이", "es": "tteokbokki"}],
+        "notes_es": ["El vendedor habla en inglés."] * 20,
+        "sources": ["https://example.test/ep10"],
+    }
     a.update(over)
     return a
 
@@ -21,11 +29,17 @@ def test_briefing_is_cached_short_and_goes_into_the_prompt(temp_show, tmp_path):
     first = briefing.brief(tmp_path, 10, ask=ask)
     again = briefing.brief(tmp_path, 10, ask=ask)
     assert len(calls) == 1 and first == again
-    assert len(first["briefing"]["notes_es"]) == briefing.MAX_NOTES          # long notes are cut
+    assert (
+        len(first["briefing"]["notes_es"]) == briefing.MAX_NOTES
+    )  # 긴 참고 사항은 잘라낸다.
     block = briefing.prompt_block(first)
-    assert "VENDEDOR 1" in block and "tteokbokki" in block and "Mercado central" in block
+    assert (
+        "VENDEDOR 1" in block and "tteokbokki" in block and "Mercado central" in block
+    )
 
 
 def test_no_sources_means_no_briefing(temp_show, tmp_path):
-    result = briefing.brief(tmp_path, 3, ask=lambda *a, **k: (fake_answer(sources=["not a url"]), {}))
+    result = briefing.brief(
+        tmp_path, 3, ask=lambda *a, **k: (fake_answer(sources=["not a url"]), {})
+    )
     assert result is None and briefing.prompt_block(result) == ""
