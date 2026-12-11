@@ -90,10 +90,13 @@ docker compose exec app python -m ct.services.setup
 
 ### 개발 검증
 
+PostgreSQL 스키마와 파일로 분리한 쿼리는 SQLFluff로 포맷합니다. 프로젝트 루트에서 `uv run --locked sqlfluff format ct/services`를 실행하면 `.sql` 파일을 정리하고, `uv run --locked sqlfluff lint ct/services`로 결과를 검사할 수 있습니다.
+
 ```bash
 docker build --platform linux/amd64 --target test -t dubscript-tests .
 docker run --rm dubscript-tests black --check ct tests
 docker run --rm dubscript-tests ruff check --no-cache ct tests
+docker run --rm dubscript-tests sqlfluff lint ct/services
 docker run --rm dubscript-tests
 ```
 

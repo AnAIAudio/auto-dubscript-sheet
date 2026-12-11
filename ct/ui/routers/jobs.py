@@ -123,8 +123,7 @@ def rerun(slug: str, ep: int):
             return {"ok": True, "running": True}
         if row[0] != "queued":
             db.execute(
-                """UPDATE dubnote.episodes SET state=state || '{"status":"queued"}', queued_at=now()
-                          WHERE owner=%s AND slug=%s AND ep=%s""",
+                database.read_sql("queries/enqueue_episode.sql"),
                 key,
             )
     return {"ok": True}

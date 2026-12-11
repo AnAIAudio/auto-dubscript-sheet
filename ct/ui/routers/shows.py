@@ -225,8 +225,7 @@ def approve_show(slug: str, body: dict):
         started = None
         if waiting:
             db.execute(
-                """UPDATE dubnote.episodes SET state=state || '{"status":"queued"}', queued_at=now()
-                       WHERE owner=%s AND slug=%s AND ep=%s""",
+                database.read_sql("queries/enqueue_episode.sql"),
                 (*catalog.identity(slug), waiting["ep"]),
             )
             started = {"show": slug, **waiting}

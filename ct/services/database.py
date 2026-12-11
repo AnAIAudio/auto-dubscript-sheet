@@ -3,6 +3,7 @@
 import os
 import threading
 import time
+from functools import cache
 from pathlib import Path
 
 import psycopg
@@ -52,7 +53,12 @@ def connect():
     )
 
 
+@cache
+def read_sql(path):
+    return (Path(__file__).parent / path).read_text("utf-8")
+
+
 def initialize():
     with connect() as db:
         db.execute("SELECT pg_advisory_xact_lock(49738126)")
-        db.execute(Path(__file__).with_name("schema.sql").read_text("utf-8"))
+        db.execute(read_sql("schema.sql"))

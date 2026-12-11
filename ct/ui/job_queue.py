@@ -110,9 +110,7 @@ def _worker(stop):
                 if db.execute("SELECT pg_try_advisory_lock(49738127)").fetchone()[0]:
                     while not stop.is_set():
                         row = db.execute(
-                            """SELECT owner::text,slug,ep FROM dubnote.episodes
-                            WHERE state->>'status' IN ('queued','running') ORDER BY
-                            (state->>'status'='running') DESC, queued_at LIMIT 1"""
+                            database.read_sql("queries/next_episode.sql")
                         ).fetchone()
                         if row is None:
                             stop.wait(2)

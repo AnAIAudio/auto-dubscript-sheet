@@ -188,10 +188,7 @@ def lists():
             (owner,),
         ).fetchall()
         episodes = db.execute(
-            """SELECT slug,ep,state->>'status', stats, ARRAY(
-            SELECT substr(name,5) FROM jsonb_object_keys(files) name
-            WHERE name LIKE 'out/%%.xlsx' ORDER BY name)
-            FROM dubnote.episodes WHERE owner=%s AND state->>'status' <> 'waiting' ORDER BY queued_at,slug,ep""",
+            database.read_sql("queries/list_episodes.sql"),
             (owner,),
         ).fetchall()
     return cards, episodes
