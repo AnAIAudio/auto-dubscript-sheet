@@ -8,15 +8,15 @@ from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 
 from ct.core import workspace
 from ct.core.util import dump, load
+from ct.services import catalog, database
 from ct.shows import agent, show
 from ct.translation import lang
 from ct.ui.job_files import (
     episode_from,
-    publish_episode,
     staged_episode,
     store_uploads,
 )
-from ct.ui.job_queue import APPROVAL_LOCK, queue_job
+from ct.ui.job_queue import queue_job
 
 router = APIRouter(prefix="/api/shows")
 
@@ -24,12 +24,13 @@ router = APIRouter(prefix="/api/shows")
 def _draft_in_background(slug):
     _, _, folder = agent.folders(slug)
     status = load(folder / "status.json", {})
-    dump(
-        folder / "status.json",
-        {**status, "status": "drafting", "error": None, "started": time.time()},
-    )
+    with catalog.edit_show(slug):
+        dump(
+            folder / "status.json",
+            {**status, "status": "drafting", "error": None, "started": time.time()},
+        )
 
-    def work():
+    def draft():
         try:
             agent.draft(
                 slug,
@@ -55,10 +56,15 @@ def _draft_in_background(slug):
                 },
             )
 
+    def work():
+        draft()
+        with catalog.edit_show(slug):
+            pass
+
     threading.Thread(target=copy_context().run, args=(work,), daemon=True).start()
 
 
-async def _save_materials(slug, links, notes, files):
+def _save_materials(slug, links, notes, files):
     _, materials, _ = agent.folders(slug)
     materials.mkdir(parents=True, exist_ok=True)
     if links.strip():
@@ -67,11 +73,11 @@ async def _save_materials(slug, links, notes, files):
     if notes.strip():
         with (materials / "notes.txt").open("a", encoding="utf-8") as f:
             f.write("\n\n" + notes.strip() + "\n")
-    await store_uploads(files or [], materials)
+    store_uploads(files or [], materials)
 
 
 @router.post("")
-async def create_show(
+def create_show(
     title: str = Form(...),
     kind: str = Form(""),
     slug: str = Form(""),
@@ -82,40 +88,42 @@ async def create_show(
 ):
     slug = agent.slug_for(slug or title)
     base, _, folder = agent.folders(slug)
+    created = False
     try:
-        base.mkdir(parents=True)
-    except FileExistsError:
-        raise HTTPException(
-            409, f"'{slug}' 작품이 이미 있어요. 다른 영문 이름을 써 주세요."
-        )
-    try:
-        await _save_materials(slug, links, notes, files)
+        with catalog.edit_show(slug, create=True):
+            try:
+                base.mkdir(parents=True)
+            except FileExistsError:
+                raise HTTPException(409, "이미 등록한 작품이에요.")
+            created = True
+            _save_materials(slug, links, notes, files)
+            dump(
+                folder / "status.json",
+                {
+                    "title": title.strip(),
+                    "kind": kind,
+                    "lang": lang.code(lang_code),
+                    "created": time.time(),
+                    "status": "drafting",
+                },
+            )
     except BaseException:
-        shutil.rmtree(base)
+        if created:
+            shutil.rmtree(base)
         raise
-    dump(
-        folder / "status.json",
-        {
-            "title": title.strip(),
-            "kind": kind,
-            "lang": lang.code(lang_code),
-            "created": time.time(),
-        },
-    )
     _draft_in_background(slug)
     return {"slug": slug}
 
 
 @router.post("/{slug}/materials")
-async def add_materials(
+def add_materials(
     slug: str,
     links: str = Form(""),
     notes: str = Form(""),
     files: list[UploadFile] = File(default=[]),
 ):
-    if not agent.folders(slug)[2].is_dir():
-        raise HTTPException(404, "없는 작품이에요.")
-    await _save_materials(slug, links, notes, files)
+    with catalog.edit_show(slug):
+        _save_materials(slug, links, notes, files)
     _draft_in_background(slug)
     return {"ok": True}
 
@@ -123,16 +131,14 @@ async def add_materials(
 @router.get("/{slug}")
 def show_state(slug: str):
     base, _, _ = agent.folders(slug)
-    if not base.is_dir():
-        raise HTTPException(404, "없는 작품이에요.")
+    catalog.require_show(slug)
     st = agent.state(slug)
     profile = load(base / "profile.json", {})
     st["lang"] = lang.code(profile.get("lang") or st.get("lang") or lang.DEFAULT)
     st["lang_label"] = lang.info(st["lang"])["label"]
     st["lang_ko"] = lang.ko(st["lang"])
-    st["waiting_episode"] = load(
-        workspace.show_dir(show.JOBS, slug) / ".waiting" / "episode.json"
-    )
+    with database.connect() as db:
+        st["waiting_episode"] = catalog.waiting(slug, db)
     if st.get("draft") and st.get("approved"):
         st["draft"]["draft"] = _live_card(slug, st["draft"]["draft"])
     if st.get("draft"):
@@ -199,50 +205,41 @@ def _live_card(slug, draft):
 
 
 @router.post("/{slug}/episode")
-async def show_episode(
-    slug: str, files: list[UploadFile] = File(...), ep: str = Form("")
-):
+def show_episode(slug: str, files: list[UploadFile] = File(...), ep: str = Form("")):
     """준비 중인 작품의 첫 회차를 보관했다가 카드가 승인되면 자동으로 시작한다."""
-    if not agent.folders(slug)[2].is_dir():
-        raise HTTPException(404, "없는 작품이에요.")
+    catalog.require_show(slug)
     names = [f.filename or "" for f in files]
     episode = int(ep) if ep.strip().isdigit() else episode_from(names) or 1
-    async with staged_episode(slug, files) as stage:
-        with APPROVAL_LOCK:
-            if (agent.folders(slug)[0] / "profile.json").is_file():
-                return {**queue_job(stage, slug, episode), "waiting": False}
-            dump(
-                stage / "episode.json",
-                {
-                    "ep": episode,
-                    "files": sorted(p.name for p in (stage / "inputs").iterdir()),
-                },
-            )
-            publish_episode(stage, workspace.show_dir(show.JOBS, slug) / ".waiting")
-    return {"ep": episode, "waiting": True}
+    with staged_episode(slug, files) as stage:
+        return queue_job(stage, slug, episode, allow_waiting=True)
 
 
 @router.post("/{slug}/approve")
 def approve_show(slug: str, body: dict):
-    if not agent.folders(slug)[0].is_dir():
-        raise HTTPException(404, "없는 작품이에요.")
-    with APPROVAL_LOCK:
+    with catalog.edit_show(slug) as db:
         try:
             profile = agent.approve(slug, body)
         except ValueError as error:
             raise HTTPException(400, str(error))
+        waiting = catalog.waiting(slug, db)
         started = None
-        waiting = workspace.show_dir(show.JOBS, slug) / ".waiting"
-        if (waiting / "episode.json").is_file():
-            episode = load(waiting / "episode.json")["ep"]
-            started = queue_job(waiting, slug, episode)
+        if waiting:
+            db.execute(
+                """UPDATE dubnote.episodes SET state=state || '{"status":"queued"}', queued_at=now()
+                       WHERE owner=%s AND slug=%s AND ep=%s""",
+                (*catalog.identity(slug), waiting["ep"]),
+            )
+            started = {"show": slug, **waiting}
     return {"ok": True, "profile": profile, "started": started}
 
 
 def resume_drafts():
     """서버 재시작으로 중단된 카드 초안 작성을 이어서 실행한다. 완료된 단계는 캐시를 사용한다."""
-    for status in show.SHOWS.glob("*/*/agent/status.json"):
-        owner, slug, _, _ = status.relative_to(show.SHOWS).parts
-        if workspace.is_owner(owner) and load(status, {}).get("status") == "drafting":
-            with workspace.for_owner(owner):
-                _draft_in_background(slug)
+    with database.connect() as db:
+        rows = db.execute(
+            "SELECT owner::text,slug FROM dubnote.shows WHERE status->>'status'='drafting'"
+        ).fetchall()
+    for owner, slug in rows:
+        with workspace.for_owner(owner):
+            catalog.require_show(slug)
+            _draft_in_background(slug)

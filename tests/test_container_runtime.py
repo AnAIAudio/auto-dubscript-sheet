@@ -90,3 +90,40 @@ def test_tesseract_converts_words_to_bottom_left_line_box(monkeypatch, tmp_path)
     assert captions._ocr_image(tmp_path / "frame.jpg") == [
         {"text": "하나 둘", "box": [0.1, 0.8, 0.3, 0.1], "conf": 0.85}
     ]
+
+
+@pytest.mark.parametrize(
+    ("environment", "expected"),
+    [("development", "dev/rds/anai-dev"), ("production", "production/rds/anai-wave")],
+)
+def test_db_reads_only_existing_shared_secret_fields(
+    monkeypatch, environment, expected
+):
+    from ct.services import database
+
+    seen = []
+
+    def read(secret, fields, region):
+        assert (secret, tuple(fields), region) == (
+            expected,
+            ("host", "username", "password"),
+            "ap-northeast-1",
+        )
+        seen.append(secret)
+        return {"host": "db.example", "username": "app", "password": "test-password "}
+
+    monkeypatch.setenv("RUN_ENV", environment)
+    monkeypatch.delenv("DUBSCRIPT_DB_SECRET_ID", raising=False)
+    monkeypatch.delenv("DUBSCRIPT_DB_SECRET_REGION", raising=False)
+    monkeypatch.setattr(database, "_expiry", 0)
+    monkeypatch.setattr(database, "_credentials", {})
+    monkeypatch.setattr(keys, "read_fields", read)
+    monkeypatch.setattr(database.psycopg, "connect", lambda **options: options)
+    options = database.connect()
+    assert (
+        options["dbname"],
+        options["port"],
+        options["password"],
+        options["sslmode"],
+    ) == ("anai", 5432, "test-password ", "verify-full")
+    assert database.connect() == options and seen == [expected]

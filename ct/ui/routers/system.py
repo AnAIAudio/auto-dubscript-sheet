@@ -1,17 +1,14 @@
 import json
-import re
 import time
 from pathlib import Path
 
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
-from ct.core import workspace
 from ct.core.util import ROOT, load
-from ct.shows import agent, show
+from ct.services import catalog
 from ct.translation import lang
-from ct.ui.job_files import outputs
-from ct.ui.job_queue import LOCK, OPTIONS, QUEUE, RUNNING
+from ct.ui.job_queue import OPTIONS
 
 UI_DIR = Path(__file__).resolve().parents[1]
 STATIC = UI_DIR / "static"
@@ -70,60 +67,57 @@ def status(request: Request):
         from ct.services.setup import service_status
 
         _status_cache.update(t=now, services=service_status())
-    shows, jobs = [], []
-    with LOCK:
-        queue = [(slug, ep) for owner, slug, ep in QUEUE if owner == workspace.owner()]
-        running = RUNNING.get("job")
-    for slug in show.all_slugs():
-        current = show.get(slug)
-        shows.append(
-            {
-                "slug": slug,
-                "title": current.title,
-                "cast": current.names,
-                "lang": current.lang,
-                "voices": (current.voices / "centroids.npz").is_file(),
-            }
-        )
-        for folder in sorted(current.jobs.glob("EP*")):
-            if not folder.is_dir() or not re.fullmatch(r"EP\d+", folder.name):
-                continue
-            ep = int(folder.name[2:])
-            st = load(folder / "web_state.json", {})
-            if not st and (folder / "final.json").is_file():
-                st = {"status": "done"}
-            jobs.append(
+    cards, episodes = catalog.lists()
+    shows, agents, pending = [], [], []
+    titles = {}
+    for slug, profile, info, voices in cards:
+        title = profile.get("title") or info.get("title") or slug
+        titles[slug] = title
+        if profile:
+            shows.append(
                 {
-                    "show": slug,
-                    "title": current.title,
-                    "ep": ep,
-                    "status": st.get("status", "none"),
-                    "outputs": outputs(slug, ep),
-                    "queued": (slug, ep) in queue,
-                    "stats": load(folder / "review_stats.json"),
+                    "slug": slug,
+                    "title": title,
+                    "cast": {c["code"]: c["display"] for c in profile["cast"]},
+                    "lang": lang.code(profile.get("lang") or lang.DEFAULT),
+                    "voices": voices,
                 }
             )
-    agents = []  # 에이전트가 만들었거나 작성 중인 모든 작품 카드(왼쪽 메뉴)
-    for path in sorted(workspace.root(show.SHOWS).glob("*/agent/status.json")):
-        slug, st = path.parent.parent.name, load(path, {})
-        agents.append(
-            {
-                "slug": slug,
-                "title": st.get("title", slug),
-                "status": st.get("status"),
-                "stage": st.get("stage"),
-                "approved": (path.parent.parent / "profile.json").is_file(),
-                "at": st.get("finished") or st.get("started"),
-            }
-        )
+        else:
+            pending.append(slug)
+        if info:
+            agents.append(
+                {
+                    "slug": slug,
+                    "title": info.get("title", title),
+                    "status": info.get("status"),
+                    "stage": info.get("stage"),
+                    "approved": bool(profile),
+                    "at": info.get("finished") or info.get("started"),
+                }
+            )
+    jobs = [
+        {
+            "show": slug,
+            "title": titles[slug],
+            "ep": ep,
+            "status": state,
+            "outputs": outputs,
+            "queued": state == "queued",
+            "stats": stats,
+        }
+        for slug, ep, state, stats, outputs in episodes
+    ]
     return {
         "user": request.state.user,
         "services": _status_cache["services"],
         "shows": shows,
         "langs": lang.choices(),
-        "pending_shows": agent.pending(),
+        "pending_shows": pending,
         "jobs": jobs,
-        "running": running[1:] if running and running[0] == workspace.owner() else None,
-        "queue": queue,
+        "running": next(
+            ([j["show"], j["ep"]] for j in jobs if j["status"] == "running"), None
+        ),
+        "queue": [[j["show"], j["ep"]] for j in jobs if j["queued"]],
         "agents": agents,
     }

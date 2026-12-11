@@ -1,21 +1,18 @@
 import json
 import re
-from pathlib import Path
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import RedirectResponse
 
-from ct.core import workspace
-from ct.core.util import dump, load
+from ct.core.util import load
 from ct.review import review_apply
+from ct.services import catalog, database
 from ct.shows import show
 from ct.ui.job_files import (
     episode_from,
-    job_dir,
-    outputs,
     staged_episode,
 )
-from ct.ui.job_queue import APPROVAL_LOCK, LOCK, OPTIONS, QUEUE, RUNNING, queue_job
+from ct.ui.job_queue import OPTIONS, queue_job
 
 router = APIRouter(prefix="/api/jobs")
 
@@ -42,11 +39,11 @@ STEPS = [
 ]
 
 
-def progress(slug, ep):
-    log_path = job_dir(slug, ep) / "run.log"
+def progress(folder, state):
+    log_path = folder / "run.log"
     text = log_path.read_text("utf-8", errors="replace") if log_path.is_file() else ""
     done = re.findall(r"^✓ (\w+)", text, re.MULTILINE)
-    status = load(job_dir(slug, ep) / "web_state.json", {}).get("status", "none")
+    status = state.get("status", "none")
     current, detail = None, ""
     for key, _ in STEPS:
         if key not in done:
@@ -73,29 +70,20 @@ def progress(slug, ep):
         "skipped": skipped,
         "current": current if status == "running" else None,
         "detail": detail,
-        "error": (
-            failed[1]
-            if failed
-            else load(job_dir(slug, ep) / "web_state.json", {}).get("error")
-        ),
+        "error": (failed[1] if failed else state.get("error")),
         "log": lines[-14:],
         "steps": [{"key": k, "label": label} for k, label in STEPS],
     }
 
 
 @router.post("")
-async def create_job(
+def create_job(
     files: list[UploadFile] = File(...),
     ep: str = Form(""),
     gemini: bool = Form(False),
     slug: str = Form(show.DEFAULT),
     options: str = Form("{}"),
 ):
-    if not (workspace.show_dir(show.SHOWS, slug) / "profile.json").is_file():
-        raise HTTPException(
-            400,
-            "작품 카드가 승인되지 않았어요. 먼저 '새 작품 준비'에서 정보 수집과 승인을 끝내 주세요.",
-        )
     names = [f.filename or "" for f in files]
     episode = int(ep) if ep.strip().isdigit() else episode_from(names)
     if not episode:
@@ -108,58 +96,61 @@ async def create_job(
             raise ValueError()
     except ValueError:
         raise HTTPException(400, "회차 옵션을 확인해 주세요.")
-    async with staged_episode(slug, files) as stage:
-        with APPROVAL_LOCK:
-            return queue_job(stage, slug, episode, gemini, settings)
+    with staged_episode(slug, files) as stage:
+        return queue_job(stage, slug, episode, gemini, settings)
 
 
 @router.post("/{slug}/{ep}/options")
 def set_options(slug: str, ep: int, body: dict):
     """이 회차의 단계를 켜거나 끈다. ‘다시 돌리기’ 등 다음 실행부터 적용한다."""
-    folder = job_dir(slug, ep)
-    if not folder.is_dir():
-        raise HTTPException(404, "없는 회차예요.")
-    state = load(folder / "web_state.json", {})
-    dump(
-        folder / "web_state.json",
-        {**state, **{k: bool(body[k]) for k in OPTIONS if k in body}},
+    st = catalog.update_state(
+        slug, ep, {k: bool(body[k]) for k in OPTIONS if k in body}
     )
-    return {k: bool(load(folder / "web_state.json", {}).get(k)) for k in OPTIONS}
+    return {k: bool(st.get(k)) for k in OPTIONS}
 
 
 @router.post("/{slug}/{ep}/rerun")
 def rerun(slug: str, ep: int):
-    if not (job_dir(slug, ep) / "inputs").is_dir():
-        raise HTTPException(404, "입력 파일이 없어요.")
-    item = (workspace.owner(), slug, ep)
-    with LOCK:
-        if RUNNING.get("job") == item:
+    key = (*catalog.identity(slug), ep)
+    with database.connect() as db:
+        row = db.execute(
+            "SELECT state->>'status' FROM dubnote.episodes WHERE owner=%s AND slug=%s AND ep=%s FOR UPDATE",
+            key,
+        ).fetchone()
+        if not row or row[0] == "waiting":
+            raise HTTPException(404, "없는 회차예요.")
+        if row[0] == "running":
             return {"ok": True, "running": True}
-        if item not in QUEUE:
-            state = load(job_dir(slug, ep) / "web_state.json", {})
-            dump(job_dir(slug, ep) / "web_state.json", {**state, "status": "queued"})
-            QUEUE.append(item)
+        if row[0] != "queued":
+            db.execute(
+                """UPDATE dubnote.episodes SET state=state || '{"status":"queued"}', queued_at=now()
+                          WHERE owner=%s AND slug=%s AND ep=%s""",
+                key,
+            )
     return {"ok": True}
 
 
 @router.get("/{slug}/{ep}")
 def job(slug: str, ep: int):
-    folder = job_dir(slug, ep)
-    if not folder.is_dir():
-        raise HTTPException(404, "없는 회차예요.")
-    st = load(folder / "web_state.json", {})
+    record = catalog.get_episode(slug, ep)
+    folder = catalog.restore_episode(slug, ep, record)
+    st = record["state"]
     return {
         "show": slug,
         "title": show.get(slug).title,
         "cast": show.get(slug).names,
         "guide": show.get(slug).guide_code,
         "ep": ep,
-        **progress(slug, ep),
+        **progress(folder, st),
         "files": st.get("files"),
-        "outputs": outputs(slug, ep),
+        "outputs": sorted(
+            p[4:]
+            for p in record["files"]
+            if p.startswith("out/") and p.endswith(".xlsx")
+        ),
         "timing": load(folder / "timing_report.json"),
         "rules": load(folder / "rules_report.json", {}).get("summary"),
-        "stats": load(folder / "review_stats.json"),
+        "stats": record["stats"],
         "reviewable": (folder / "final.json").is_file(),
         "review_counts": review_counts(folder),
         "briefing": (load(folder / "briefing.json") or {}).get("briefing"),
@@ -208,7 +199,6 @@ def review_counts(folder):
 
 @router.get("/{slug}/{ep}/files/{name}")
 def download(slug: str, ep: int, name: str):
-    path = job_dir(slug, ep) / "out" / Path(name).name
-    if not path.is_file():
-        raise HTTPException(404)
-    return FileResponse(path, filename=path.name)
+    return RedirectResponse(
+        catalog.signed_asset(slug, ep, "out/" + name), status_code=303
+    )

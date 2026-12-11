@@ -78,32 +78,43 @@ def test_spanish_sheet_is_a_draft_not_the_template(tmp_path):
     assert "00:00:01,000 --> 00:00:02,000" in srt and "Está muy padre" in srt
 
 
-def test_steps_switched_off_on_the_page_reach_the_next_run(temp_show, monkeypatch):
+def test_steps_switched_off_on_the_page_reach_the_next_run(
+    temp_show, monkeypatch, storage
+):
+    import shutil
     from types import SimpleNamespace
+    from uuid import uuid4
 
-    from ct.core.util import dump, load
+    from ct.core import workspace
+    from ct.services import catalog, database
 
-    folder = temp_show.job(1)
-    inputs = folder / "inputs"
-    inputs.mkdir(parents=True)
-    (inputs / "v.mp4").touch()
-    dump(folder / "web_state.json", {"status": "done"})
-    assert jobs.set_options(
-        temp_show.slug, 1, {"no_fit": True, "no_emotion": True, "other": True}
-    ) == {"no_tcritic": False, "no_fit": True, "no_emotion": True}
-    assert "other" not in load(folder / "web_state.json")
-    seen = []
-    monkeypatch.setattr(
-        job_queue.subprocess,
-        "run",
-        lambda args, **k: seen.append(args) or SimpleNamespace(returncode=0),
-    )
-    job_queue._run(temp_show.slug, 1)
-    assert (
-        "--no-fit" in seen[0]
-        and "--no-emotion" in seen[0]
-        and "--no-tcritic" not in seen[0]
-    )
+    with workspace.for_owner(str(uuid4())):
+        with catalog.edit_show(temp_show.slug, create=True):
+            shutil.copytree(temp_show.dir, catalog.show_folder(temp_show.slug))
+        folder = catalog.episode_folder(temp_show.slug, 1)
+        inputs = folder / "inputs"
+        inputs.mkdir(parents=True)
+        (inputs / "v.mp4").touch()
+        with database.connect() as db:
+            catalog.register_episode(
+                folder, temp_show.slug, 1, {"status": "done"}, db=db
+            )
+        assert jobs.set_options(
+            temp_show.slug, 1, {"no_fit": True, "no_emotion": True, "other": True}
+        ) == {"no_tcritic": False, "no_fit": True, "no_emotion": True}
+        assert "other" not in catalog.get_episode(temp_show.slug, 1)["state"]
+        seen = []
+        monkeypatch.setattr(
+            job_queue.subprocess,
+            "run",
+            lambda args, **k: seen.append(args) or SimpleNamespace(returncode=0),
+        )
+        job_queue._run(temp_show.slug, 1)
+        assert (
+            "--no-fit" in seen[0]
+            and "--no-emotion" in seen[0]
+            and "--no-tcritic" not in seen[0]
+        )
 
 
 def test_design_notes_page_has_every_item_complete_with_current_values():

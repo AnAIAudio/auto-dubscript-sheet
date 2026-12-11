@@ -44,3 +44,78 @@ def temp_show(frozen_cards):
     token = show.use("test-show")
     yield show.current()
     show._current.reset(token)
+
+
+@pytest.fixture(scope="session")
+def postgres(tmp_path_factory):
+    """Docker 테스트 이미지에서 유닉스 소켓으로만 접속할 수 있는 전용 PostgreSQL 클러스터를 띄운다."""
+    import subprocess
+
+    pg_bin = next(Path("/usr/lib/postgresql").glob("*/bin/initdb")).parent
+    root = tmp_path_factory.mktemp("postgres")
+    data = root / "db"
+    subprocess.run(
+        [
+            pg_bin / "initdb",
+            "-D",
+            data,
+            "-U",
+            "postgres",
+            "-A",
+            "trust",
+            "--no-locale",
+            "-E",
+            "UTF8",
+        ],
+        check=True,
+        capture_output=True,
+    )
+    pg_ctl = [pg_bin / "pg_ctl", "-D", data]
+    subprocess.run(
+        [
+            *pg_ctl,
+            "-l",
+            root / "server.log",
+            "-o",
+            f"-k {root} -c listen_addresses=''",
+            "-w",
+            "start",
+        ],
+        check=True,
+        capture_output=True,
+    )
+    try:
+        yield str(root)
+    finally:
+        subprocess.run(
+            [*pg_ctl, "-m", "fast", "-w", "stop"], check=True, capture_output=True
+        )
+
+
+@pytest.fixture
+def storage(postgres, monkeypatch):
+    import psycopg
+    from moto import mock_aws
+
+    from ct.services import assets, database
+
+    monkeypatch.setattr(
+        database,
+        "connect",
+        lambda: psycopg.connect(host=postgres, user="postgres", dbname="postgres"),
+    )
+    database.initialize()
+    with database.connect() as db:
+        db.execute(
+            "TRUNCATE dubnote.shows, dubnote.episodes, dubnote.review_history, dubnote.sessions, dubnote.logins"
+        )
+    monkeypatch.setenv("DUBSCRIPT_S3_BUCKET", "dubnote-tests")
+    monkeypatch.setenv("DUBSCRIPT_S3_REGION", "ap-northeast-1")
+    assets.client.cache_clear()
+    with mock_aws():
+        assets.client().create_bucket(
+            Bucket=assets.bucket(),
+            CreateBucketConfiguration={"LocationConstraint": "ap-northeast-1"},
+        )
+        yield
+    assets.client.cache_clear()

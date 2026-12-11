@@ -1,4 +1,4 @@
-"""Bind filesystem paths to the authenticated account, including pipeline threads."""
+"""파이프라인 스레드에서도 인증된 사용자의 작업 경로를 사용한다."""
 
 import os
 import re
@@ -34,7 +34,7 @@ def for_owner(user_id):
 
 def root(base):
     user_id = owner()
-    if user_id is None:  # Existing standalone CLI workspaces
+    if user_id is None:  # 단독으로 실행한 CLI는 기존 작업 경로를 사용한다.
         return base
     if not is_owner(user_id):
         raise ValueError("Invalid workspace owner")

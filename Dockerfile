@@ -58,10 +58,15 @@ ADD --chmod=0444 \
     https://storage.googleapis.com/us_audioset/youtube_corpus/v1/csv/class_labels_indices.csv \
     /home/app/panns_data/class_labels_indices.csv
 
+ADD --chmod=0444 https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem /etc/ssl/certs/rds-global-bundle.pem
+
 COPY ct ./ct
 COPY rules ./rules
 
 FROM base AS test
+
+RUN apt-get update && apt-get install -y --no-install-recommends postgresql \
+    && rm -rf /var/lib/apt/lists/*
 
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked

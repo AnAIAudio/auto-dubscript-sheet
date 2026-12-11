@@ -1,11 +1,9 @@
-"""Microsoft sign-in through the shared AnAI service API."""
+"""AnAI 공통 서비스 API를 통해 Microsoft 로그인을 처리한다."""
 
 import hashlib
 import os
 import secrets
-import sqlite3
 import time
-from contextlib import closing
 from html import escape
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -13,14 +11,15 @@ from urllib.parse import urlsplit
 import requests
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from starlette.concurrency import run_in_threadpool
 
 from ct.core import workspace
+from ct.services import database
 
 ORIGIN = os.getenv("DUBSCRIPT_PUBLIC_ORIGIN", "http://localhost:8790").rstrip("/")
 SERVICE_API = os.getenv(
     "ANAI_SERVICE_API_URL", "https://rcbrbeak6c.ap-northeast-1.awsapprunner.com"
 ).rstrip("/")
-DB = Path("/data/dubnote-auth.sqlite3")
 SESSION_TTL = 8 * 60 * 60
 SECURE = urlsplit(ORIGIN).scheme == "https"
 if not SECURE and urlsplit(ORIGIN).hostname not in ("localhost", "127.0.0.1", "::1"):
@@ -39,19 +38,6 @@ PUBLIC = {
 router = APIRouter()
 
 
-def init_db():
-    with closing(sqlite3.connect(DB)) as db:
-        db.executescript("""
-            CREATE TABLE IF NOT EXISTS logins (
-                browser TEXT PRIMARY KEY, state TEXT NOT NULL, expires INTEGER NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS sessions (
-                token TEXT PRIMARY KEY, user_id TEXT NOT NULL, name TEXT NOT NULL,
-                expires INTEGER NOT NULL
-            );
-        """)
-
-
 def _digest(token):
     return hashlib.sha256(token.encode()).hexdigest()
 
@@ -65,20 +51,20 @@ def _cookie(response, name, value, age):
 def _user(request):
     token = request.cookies.get(SESSION)
     if token:
-        with closing(sqlite3.connect(DB)) as db:
+        with database.connect() as db:
             row = db.execute(
-                "SELECT user_id, name FROM sessions WHERE token=? AND expires>?",
+                "SELECT user_id, name FROM dubnote.sessions WHERE token=%s AND expires>%s",
                 (_digest(token), time.time()),
             ).fetchone()
         if row:
-            return {"id": row[0], "name": row[1]}
+            return {"id": str(row[0]), "name": row[1]}
 
 
 async def authenticate(request, call_next):
     path = request.url.path
     if path in PUBLIC:
         response = await call_next(request)
-    elif not (user := _user(request)):
+    elif not (user := await run_in_threadpool(_user, request)):
         response = (
             JSONResponse({"detail": "로그인이 필요해요."}, status_code=401)
             if path.startswith("/api/") or request.method not in ("GET", "HEAD")
@@ -138,10 +124,10 @@ def start_login():
             raise ValueError("Invalid Microsoft authorization URL")
     except (requests.RequestException, ValueError):
         return RedirectResponse("/login?error=service", status_code=303)
-    with closing(sqlite3.connect(DB)) as db, db:
-        db.execute("DELETE FROM logins WHERE expires<=?", (time.time(),))
+    with database.connect() as db:
+        db.execute("DELETE FROM dubnote.logins WHERE expires<=%s", (time.time(),))
         db.execute(
-            "INSERT INTO logins VALUES (?,?,?)",
+            "INSERT INTO dubnote.logins VALUES (%s,%s,%s)",
             (_digest(browser), state, time.time() + 600),
         )
     response = RedirectResponse(url, status_code=303)
@@ -151,9 +137,9 @@ def start_login():
 
 @router.get("/microsoft")
 def callback(request: Request, state: str = "", code: str = ""):
-    with closing(sqlite3.connect(DB)) as db, db:
+    with database.connect() as db:
         valid = db.execute(
-            "DELETE FROM logins WHERE browser=? AND state=? AND expires>?",
+            "DELETE FROM dubnote.logins WHERE browser=%s AND state=%s AND expires>%s",
             (_digest(request.cookies.get(FLOW, "")), state, time.time()),
         ).rowcount
     if not valid:
@@ -169,13 +155,13 @@ def callback(request: Request, state: str = "", code: str = ""):
             if result["result"] is not True or not workspace.is_owner(user["id"]):
                 raise ValueError("Invalid account")
             session = secrets.token_urlsafe(32)
-            with closing(sqlite3.connect(DB)) as db, db:
+            with database.connect() as db:
                 db.execute(
-                    "DELETE FROM sessions WHERE expires<=? OR token=?",
+                    "DELETE FROM dubnote.sessions WHERE expires<=%s OR token=%s",
                     (time.time(), _digest(request.cookies.get(SESSION, ""))),
                 )
                 db.execute(
-                    "INSERT INTO sessions VALUES (?,?,?,?)",
+                    "INSERT INTO dubnote.sessions VALUES (%s,%s,%s,%s)",
                     (
                         _digest(session),
                         user["id"],
@@ -193,9 +179,10 @@ def callback(request: Request, state: str = "", code: str = ""):
 
 @router.post("/auth/logout")
 def logout(request: Request):
-    with closing(sqlite3.connect(DB)) as db, db:
+    with database.connect() as db:
         db.execute(
-            "DELETE FROM sessions WHERE token=?", (_digest(request.cookies[SESSION]),)
+            "DELETE FROM dubnote.sessions WHERE token=%s",
+            (_digest(request.cookies[SESSION]),),
         )
     response = RedirectResponse("/login", status_code=303)
     response.delete_cookie(SESSION, secure=SECURE, httponly=True)

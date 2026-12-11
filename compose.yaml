@@ -5,6 +5,11 @@ services:
     ports:
       - "127.0.0.1:8790:8790"
     environment:
+      RUN_ENV: ${RUN_ENV:-development}
+      DUBSCRIPT_DB_SECRET_ID:
+      DUBSCRIPT_DB_SECRET_REGION: ${DUBSCRIPT_DB_SECRET_REGION:-ap-northeast-1}
+      DUBSCRIPT_S3_BUCKET:
+      DUBSCRIPT_S3_REGION: ${DUBSCRIPT_S3_REGION:-ap-northeast-1}
       DUBSCRIPT_PUBLIC_ORIGIN: ${DUBSCRIPT_PUBLIC_ORIGIN:-http://localhost:8790}
       ANAI_SERVICE_API_URL: ${ANAI_SERVICE_API_URL:-https://rcbrbeak6c.ap-northeast-1.awsapprunner.com}
       AWS_DEFAULT_REGION: ${AWS_REGION:-ap-northeast-2}

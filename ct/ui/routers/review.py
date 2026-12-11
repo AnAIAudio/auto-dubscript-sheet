@@ -1,8 +1,9 @@
 from fastapi import APIRouter, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 
 from ct.review import review_apply
+from ct.services import catalog
 from ct.speakers import samples
 from ct.ui.job_files import job_dir
 
@@ -25,13 +26,20 @@ def sample_offers(slug: str, ep: int):
 
 @router.post("/samples/skip/{n}")
 def sample_skip(slug: str, ep: int, n: int):
-    samples.skip(job_dir(slug, ep), n)
+    with catalog.edit_episode(slug, ep, "skip_sample", {"n": n}) as folder:
+        samples.skip(folder, n)
     return {"ok": True}
 
 
 @router.get("/clip/{n}.wav")
 def clip(slug: str, ep: int, n: int):
-    return FileResponse(review_apply.clip(job_dir(slug, ep), n), media_type="audio/wav")
+    name = f"clips/{n:04d}.wav"
+    if name not in catalog.get_episode(slug, ep)["files"]:
+        with catalog.edit_episode(slug, ep) as folder:
+            review_apply.clip(folder, n)
+    return RedirectResponse(
+        catalog.signed_asset(slug, ep, name, inline=True), status_code=303
+    )
 
 
 class Correction(BaseModel):
@@ -44,11 +52,16 @@ class Correction(BaseModel):
 
 @router.post("/corrections")
 def correction(slug: str, ep: int, body: Correction):
-    return review_apply.save_correction(
-        job_dir(slug, ep), body.n, body.speaker, body.es, body.action, body.sample
-    )
+    with catalog.edit_episode(slug, ep, "correction", body.model_dump()) as folder:
+        return review_apply.save_correction(
+            folder, body.n, body.speaker, body.es, body.action, body.sample
+        )
 
 
 @router.post("/apply")
 def apply(slug: str, ep: int):
-    return review_apply.apply(job_dir(slug, ep), ep)
+    with (
+        catalog.edit_show(slug) as db,
+        catalog.edit_episode(slug, ep, "apply", db=db) as folder,
+    ):
+        return review_apply.apply(folder, ep)

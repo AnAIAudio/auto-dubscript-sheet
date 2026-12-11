@@ -1,11 +1,13 @@
 import re
-from contextlib import asynccontextmanager
+from contextlib import contextmanager
 from pathlib import Path
+from shutil import copyfileobj
 from tempfile import TemporaryDirectory
 
 from fastapi import HTTPException
 
 from ct.core import workspace
+from ct.services import catalog
 from ct.shows import show
 
 VIDEO = {".mp4", ".mov", ".mkv", ".m4v"}
@@ -141,19 +143,10 @@ def classify(folder):
 
 def job_dir(slug, ep):
     """이 요청의 나머지 처리에서 <slug>를 현재 작품으로 사용한다. 파이프라인은 show.current()로 읽는다."""
-    try:
-        show.use(slug)
-    except KeyError as error:
-        raise HTTPException(404, str(error))
-    return show.get(slug).job(ep)
+    return catalog.restore_episode(slug, ep)
 
 
-def outputs(slug, ep):
-    out = job_dir(slug, ep) / "out"
-    return sorted(p.name for p in out.glob("*.xlsx")) if out.is_dir() else []
-
-
-async def store_uploads(files, folder):
+def store_uploads(files, folder):
     folder.mkdir(parents=True, exist_ok=True)
     saved = []
     for upload in files:
@@ -165,19 +158,18 @@ async def store_uploads(files, folder):
         if folder / name in saved:
             raise HTTPException(409, "같은 이름의 파일이 두 개 있어요.")
         with (folder / name).open("wb") as dest:
-            while chunk := await upload.read(8 * 1024 * 1024):
-                dest.write(chunk)
+            copyfileobj(upload.file, dest, length=8 * 1024 * 1024)
         saved.append(folder / name)
     return saved
 
 
-@asynccontextmanager
-async def staged_episode(slug, files):
+@contextmanager
+def staged_episode(slug, files):
     root = workspace.show_dir(show.JOBS, slug)
     root.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=root, prefix=".upload-") as temporary:
         stage = Path(temporary) / "episode"
-        saved = await store_uploads(files, stage / "inputs")
+        saved = store_uploads(files, stage / "inputs")
         if not any(kind_of_name(path.name) == "video" for path in saved):
             raise HTTPException(400, "영상 파일(mp4 등)이 필요해요.")
         yield stage

@@ -14,7 +14,7 @@ Windows와 macOS는 Docker Desktop의 Linux 컨테이너 모드, Linux는 Docker
 
 ### AWS 인증 설정
 
-AWS Secrets Manager에 다음 필드를 가진 JSON 시크릿 하나를 만듭니다. 이름과 리전은 자유롭게 정할 수 있습니다.
+AI 서비스 키는 DubNote 전용 JSON 시크릿 하나에 저장합니다. 개발 이름은 `auto-dubscript-sheet/dev`, 운영 이름은 `auto-dubscript-sheet/prod`를 권장합니다. `DUBSCRIPT_SECRET_ID`로 이름을 지정합니다.
 
 | 필드 | 용도 |
 |---|---|
@@ -25,6 +25,7 @@ AWS Secrets Manager에 다음 필드를 가진 JSON 시크릿 하나를 만듭�
 프로젝트 루트의 `.env`에 AWS 설정을 추가합니다. 아래 값은 예시입니다.
 
 ```dotenv
+RUN_ENV=development
 AWS_REGION=ap-northeast-2
 DUBSCRIPT_SECRET_ID=auto-dubscript-sheet/dev
 ```
@@ -50,6 +51,28 @@ eval "$(aws configure export-credentials --profile dubscript --format env)"
 
 로컬 세션이 만료되면 위 절차로 갱신한 뒤 `docker compose up -d --force-recreate`를 실행합니다.
 
+### PostgreSQL과 S3 설정
+
+| 환경 | 기존 DB 시크릿 이름 | 비공개 S3 버킷 기본 이름 |
+|---|---|---|
+| 개발 (기본) | `dev/rds/anai-dev` | `anai-dubnote-assets-dev` |
+| 운영 (`RUN_ENV=production`) | `production/rds/anai-wave` | `anai-dubnote-assets-prod` |
+
+DB 시크릿은 기존 AnAI 서비스와 같은 `ap-northeast-1`에서 조회합니다. JSON의 `host`, `username`, `password` 세 필드만 사용하며, DB 이름은 `anai`, 포트는 `5432`입니다. DB 비밀번호를 DubNote 전용 시크릿에 복사할 필요가 없습니다. 시크릿 이름이나 리전을 변경할 때는 `DUBSCRIPT_DB_SECRET_ID`, `DUBSCRIPT_DB_SECRET_REGION`을 지정합니다. 컨테이너에서 DB 호스트에 접속할 수 있어야 하며 RDS CA로 서버 인증서를 검증합니다.
+
+S3 버킷도 기본 리전은 `ap-northeast-1`입니다. 미리 생성한 버킷의 퍼블릭 액세스 차단을 활성화하고, 다른 이름이나 리전을 사용할 때는 `DUBSCRIPT_S3_BUCKET`, `DUBSCRIPT_S3_REGION`을 설정합니다. 실행 역할에 위 두 시크릿의 `secretsmanager:GetSecretValue`와 버킷의 `shows/*`, `jobs/*` 객체에 대한 `s3:GetObject`, `s3:PutObject`, `s3:AbortMultipartUpload`를 부여하세요. 고객 관리형 KMS 키를 사용하면 S3 객체에 대한 `kms:GenerateDataKey`, `kms:Decrypt` 권한도 필요합니다.
+
+앱은 시작할 때 `anai` DB에 `dubnote` 스키마와 전용 테이블을 준비합니다. DB 계정에는 최초 스키마·테이블 생성 및 이후 읽기·쓰기 권한이 필요합니다. 작품·회차·작업 대기열·검수 변경 이력·로그인 세션은 PostgreSQL에 저장하며, 사용자별 S3 객체 키도 같은 DB에 기록합니다. 원본·결과 시트·검수 ZIP·음성 및 파이프라인 복구 파일은 S3에 저장합니다. 다운로드는 서버가 세션 소유자를 조회한 뒤 발급한 5분짜리 URL을 사용합니다.
+
+기존 사용자별 볼륨을 이관할 때는 작업 종료 후 앱을 멈추고 볼륨을 백업한 다음 아래 명령을 실행하세요. 기존 DB 행은 건너뛰므로 중단 후 다시 실행할 수 있습니다. 소유자를 알 수 없는 구형 공용 폴더는 별도 배정이 필요합니다. SQLite에서 로그인했던 사용자는 전환 후 다시 로그인합니다.
+
+```bash
+docker compose stop app
+docker compose build app
+docker compose run --rm app python -m ct.services.migrate_storage
+docker compose up -d app
+```
+
 ### 시작과 확인
 
 DubNote는 다른 AnAI 서비스와 같은 Microsoft 로그인 API를 사용합니다. 배포 환경에서는 `.env`의 `DUBSCRIPT_PUBLIC_ORIGIN`에 브라우저에서 접속할 HTTPS 주소를 지정하세요. 기본값은 `http://localhost:8790`입니다. 인증에 사용할 AnAI API의 Microsoft Entra 앱 등록에 **Web** 리디렉션 URI `<DUBSCRIPT_PUBLIC_ORIGIN>/microsoft`를 추가하세요. 개발용 AnAI API를 연결하려면 `ANAI_SERVICE_API_URL`을 해당 API 주소로 지정하세요. 기본값은 운영 AnAI API입니다.
@@ -62,9 +85,8 @@ docker compose exec app python -m ct.services.setup
 브라우저에서 **http://localhost:8790** 또는 설정한 사이트 주소를 열고 Microsoft 계정으로 로그인합니다. 사이드바에서 로그인한 계정을 확인하고 로그아웃할 수 있습니다. 세션은 8시간 동안 유효합니다. `/healthz`는 로그인 없이 확인할 수 있습니다. 로그인 후 왼쪽 아래에서 Groq와 Claude의 준비 상태를 확인하세요. Gemini는 선택 사항입니다.
 
 - 로그 확인은 `docker compose logs -f app`, 종료는 `docker compose down`입니다.
-- Compose의 `data` 볼륨을 `/data`에 연결합니다. 작품·목소리는 `shows/`, 작업·업로드·엑셀은 `jobs/`, 검수 꾸러미는 `codex_review/`, 사용량은 `usage/`, 화자 모델과 캐시는 `models/`, `huggingface/`에 보관합니다. 첫 화자 분석 때 Hugging Face에서 모델을 받습니다.
-- 웹에서 만든 작품과 작업, 검수 꾸러미는 각 디렉터리의 AnAI 사용자 UUID 아래에 저장합니다. 기존 공용 데이터에는 소유자 정보가 없어 웹에서 자동 배정하지 않습니다. 기존 설치의 볼륨을 백업하고 소유자를 확인한 뒤 이관하세요. 회차 메타데이터에 기록된 입력·출력 파일의 절대 경로도 함께 확인하세요. CLI에서 사용자 작업을 처리할 때는 컨테이너 프로세스에 `DUBSCRIPT_JOB_OWNER=<사용자 UUID>`를 지정합니다.
-- 창에서 검수 꾸러미를 생성하면 ZIP으로 내려받을 수 있습니다. 데이터 볼륨 삭제(`docker compose down -v`)는 작품 데이터도 제거합니다.
+- Compose의 `data` 볼륨에는 파이프라인 작업 사본, 모델과 사용량 장부를 보관합니다. 작업 사본이 없으면 서버는 DB의 객체 키를 이용해 S3에서 복구합니다. 진행 중인 단계는 마지막으로 저장한 입력·결과를 기준으로 다시 실행합니다.
+- CLI에서 사용자 작업을 직접 처리할 때는 `DUBSCRIPT_JOB_OWNER=<사용자 UUID>`로 작업 경로를 지정합니다. 웹 워커를 통해 실행한 처리 결과는 자동으로 DB와 S3에 반영됩니다.
 
 ### 개발 검증
 

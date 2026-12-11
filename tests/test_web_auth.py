@@ -1,4 +1,4 @@
-import sqlite3
+import shutil
 import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
@@ -7,22 +7,22 @@ from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
 import pytest
+import requests
 from fastapi.testclient import TestClient
 
 from ct.core import workspace
 from ct.core.util import dump
 from ct.review import codex_review
+from ct.services import assets, catalog, database, migrate_storage
 from ct.shows import agent, show
 from ct.ui import auth, job_queue
-from ct.ui.routers import shows, system
+from ct.ui.routers import codex, shows, system
 from ct.web import app
 from tests.test_agent import fake_draft
 
 
 @pytest.fixture
-def accounts(tmp_path, monkeypatch):
-    monkeypatch.setattr(auth, "DB", tmp_path / "auth.db")
-    auth.init_db()
+def accounts(storage, tmp_path, monkeypatch):
     users = {name: str(uuid4()) for name in ("first", "second")}
 
     def service(url, *, headers, params=None, **kwargs):
@@ -51,9 +51,7 @@ def accounts(tmp_path, monkeypatch):
     monkeypatch.setattr(shows, "_draft_in_background", lambda slug: None)
     monkeypatch.setattr(system, "_status_cache", {"t": time.time(), "services": {}})
     monkeypatch.setattr(codex_review, "OUT_ROOT", tmp_path / "exports")
-    yield users
-    job_queue.QUEUE.clear()
-    job_queue.RUNNING.clear()
+    return users
 
 
 def client():
@@ -108,8 +106,8 @@ def test_login_gate_callback_and_revocation(accounts):
     browser.cookies.set(auth.SESSION, old_session)
     assert browser.get("/api/status").status_code == 401
     sign_in(browser, "second")
-    with closing(sqlite3.connect(auth.DB)) as db, db:
-        db.execute("UPDATE sessions SET expires=0")
+    with database.connect() as db:
+        db.execute("UPDATE dubnote.sessions SET expires=0")
     assert browser.get("/api/jobs/shared/1/files/out.xlsx").status_code == 401
 
 
@@ -146,23 +144,44 @@ def test_same_show_and_episode_are_private_across_accounts(accounts, monkeypatch
         )
         job = show.JOBS / accounts[name] / "shared" / "EP01"
         assert (job / "inputs" / "ep1.mp4").read_text() == name
-        (job / "out").mkdir()
-        (job / "out" / "result.xlsx").write_text(name)
-        with workspace.for_owner(accounts[name]):
-            codex_review.export_folder("shared", 1).mkdir(parents=True)
-    job_queue.QUEUE.clear()
-    job_queue._resume_jobs()
-    assert len(job_queue.QUEUE) == 4
-    job_queue.RUNNING["job"] = (accounts["second"], "shared", 1)
+        with (
+            workspace.for_owner(accounts[name]),
+            catalog.edit_episode("shared", 1, "apply"),
+        ):
+            (job / "out").mkdir()
+            (job / "out" / "result.xlsx").write_text(name)
+            export = codex_review.export_folder("shared", 1)
+            export.mkdir(parents=True)
+            (export / "file.txt").write_text(name)
+            codex.pack_archive(export, job, 1)
+        response = browser.post(
+            "/api/jobs/shared/1/corrections", json={"n": 1, "speaker": name}
+        )
+        assert response.json()["speaker"] == name
+        with database.connect() as db:
+            history = db.execute(
+                "SELECT detail FROM dubnote.review_history WHERE owner=%s AND action='correction'",
+                (accounts[name],),
+            ).fetchone()
+            assert history[0]["speaker"] == name
+        # 작업 볼륨을 비운 뒤에도 목록 조회, 다운로드, 회차 재실행이 가능한지 확인한다.
+        shutil.rmtree(show.SHOWS / accounts[name])
+        shutil.rmtree(show.JOBS / accounts[name])
+    with workspace.for_owner(accounts["second"]):
+        catalog.update_state("shared", 1, {"status": "running"})
     for name, browser in browsers.items():
         status = browser.get("/api/status").json()
         assert status["shows"][0]["title"] == name
         assert status["running"] == (["shared", 1] if name == "second" else None)
-        assert status["queue"] == [["shared", 1], ["shared", 2]]
-        assert (
-            browser.get("/api/jobs/shared/1/files/result.xlsx").content == name.encode()
+        assert status["queue"] == (
+            [["shared", 2]] if name == "second" else [["shared", 1], ["shared", 2]]
         )
-        assert browser.get("/api/jobs/shared/1/codex/archive").status_code == 200
+        result = browser.get("/api/jobs/shared/1/files/result.xlsx")
+        assert result.status_code == 303
+        signed = result.headers["location"]
+        assert "X-Amz-Expires=300" in signed
+        assert requests.Session().get(signed).content == name.encode()
+        assert browser.get("/api/jobs/shared/1/codex/archive").status_code == 303
 
     def pipeline(args, *, env, **kwargs):
         assert env[workspace.OWNER_ENV] == accounts["first"]
@@ -182,7 +201,11 @@ def test_restart_resumes_drafts_as_their_owners(accounts, monkeypatch):
         lambda slug: seen.append((workspace.owner(), slug)),
     )
     for user_id in accounts.values():
-        dump(show.SHOWS / user_id / "shared/agent/status.json", {"status": "drafting"})
+        with workspace.for_owner(user_id), catalog.edit_show("shared", create=True):
+            dump(
+                show.SHOWS / user_id / "shared/agent/status.json",
+                {"status": "drafting"},
+            )
     shows.resume_drafts()
     assert set(seen) == {(user_id, "shared") for user_id in accounts.values()}
 
@@ -211,4 +234,123 @@ def test_concurrent_uploads_publish_one_complete_episode(accounts):
     assert sorted(codes) == [200, 409]
     target = show.JOBS / accounts["first"] / "race" / "EP01"
     assert (target / "inputs/v.mp4").read_bytes() == inputs[codes.index(200)]
-    assert job_queue.QUEUE == [(accounts["first"], "race", 1)]
+    assert browser.get("/api/status").json()["queue"] == [["race", 1]]
+
+
+def test_failed_upload_can_be_retried(accounts, monkeypatch):
+    browser = client()
+    sign_in(browser, "first")
+    card = {"slug": "retry", "title": "retry"}
+    store = assets.client()
+
+    def unavailable(*args, **kwargs):
+        raise RuntimeError("simulated upload failure")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(store, "upload_file", unavailable)
+        with pytest.raises(RuntimeError, match="simulated"):
+            browser.post("/api/shows", data=card)
+    browser.post("/api/shows", data=card).raise_for_status()
+    browser.post("/api/shows/retry/approve", json=fake_draft()).raise_for_status()
+    files = {"files": ("ep1.mp4", b"video")}
+    with monkeypatch.context() as patch:
+        patch.setattr(store, "upload_file", unavailable)
+        with pytest.raises(RuntimeError, match="simulated"):
+            browser.post("/api/jobs", data={"slug": "retry", "ep": "1"}, files=files)
+    assert not browser.get("/api/status").json()["jobs"]
+    browser.post(
+        "/api/jobs", data={"slug": "retry", "ep": "1"}, files=files
+    ).raise_for_status()
+
+
+def test_legacy_import_is_repeatable_and_scoped(accounts):
+    owner = accounts["first"]
+    shutil.copytree(show.SHOWS / "test-show", show.SHOWS / owner / "legacy")
+    job = show.JOBS / owner / "legacy/EP03"
+    (job / "inputs").mkdir(parents=True)
+    (job / "inputs/v.mp4").write_bytes(b"original")
+    (job / "out").mkdir()
+    (job / "out/final.xlsx").write_bytes(b"final")
+    dump(job / "web_state.json", {"status": "done"})
+    dump(job / "corrections.json", {"1": {"speaker": "old"}})
+    migrate_storage.import_volume()
+    migrate_storage.import_volume()
+    shutil.rmtree(show.SHOWS / owner)
+    shutil.rmtree(show.JOBS / owner)
+    with workspace.for_owner(owner):
+        recovered = catalog.restore_episode("legacy", 3)
+        assert (recovered / "inputs/v.mp4").read_bytes() == b"original"
+        assert (recovered / "out/final.xlsx").read_bytes() == b"final"
+    with database.connect() as db:
+        assert (
+            db.execute("SELECT count(*) FROM dubnote.review_history").fetchone()[0] == 1
+        )
+        assert db.execute("SELECT count(*) FROM dubnote.shows").fetchone()[0] == 1
+
+
+def test_failed_edit_does_not_publish_new_review_data(accounts, monkeypatch):
+    browser = client()
+    sign_in(browser, "first")
+    browser.post(
+        "/api/shows", data={"slug": "retry", "title": "Retry"}
+    ).raise_for_status()
+    browser.post("/api/shows/retry/approve", json=fake_draft()).raise_for_status()
+    browser.post(
+        "/api/jobs",
+        data={"slug": "retry", "ep": "1"},
+        files={"files": ("ep1.mp4", b"input")},
+    ).raise_for_status()
+
+    def unavailable(*args):
+        raise RuntimeError("simulated outage")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(assets.client(), "upload_file", unavailable)
+        with pytest.raises(RuntimeError, match="simulated outage"):
+            browser.post(
+                "/api/jobs/retry/1/corrections", json={"n": 1, "speaker": "one"}
+            )
+    with workspace.for_owner(accounts["first"]):
+        assert not (catalog.restore_episode("retry", 1) / "corrections.json").exists()
+    with database.connect() as db:
+        assert (
+            db.execute("SELECT count(*) FROM dubnote.review_history").fetchone()[0] == 0
+        )
+
+
+def test_worker_resumes_persisted_job(accounts, monkeypatch):
+    import threading
+
+    browser = client()
+    sign_in(browser, "first")
+    browser.post(
+        "/api/shows", data={"slug": "recover", "title": "Recover"}
+    ).raise_for_status()
+    browser.post("/api/shows/recover/approve", json=fake_draft()).raise_for_status()
+    browser.post(
+        "/api/jobs",
+        data={"slug": "recover", "ep": "1"},
+        files={"files": ("ep1.mp4", b"input")},
+    ).raise_for_status()
+    with workspace.for_owner(accounts["first"]):
+        catalog.update_state("recover", 1, {"status": "running"})
+    seen = []
+
+    def pipeline(args, *, env, **kwargs):
+        seen.append(env[workspace.OWNER_ENV])
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(job_queue.subprocess, "run", pipeline)
+    stop = threading.Event()
+    thread = threading.Thread(target=job_queue._worker, args=(stop,))
+    thread.start()
+    try:
+        with workspace.for_owner(accounts["first"]):
+            deadline = time.monotonic() + 10
+            while catalog.get_episode("recover", 1)["state"]["status"] != "done":
+                assert time.monotonic() < deadline
+                time.sleep(0.05)
+    finally:
+        stop.set()
+        thread.join(10)
+    assert seen == [accounts["first"]] and not thread.is_alive()

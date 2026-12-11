@@ -12,6 +12,7 @@ from fastapi.staticfiles import StaticFiles
 
 from ct.core import workspace
 from ct.core.container_runtime import prepare_data
+from ct.services import database
 from ct.ui import auth
 from ct.ui.job_queue import start_worker
 from ct.ui.routers import codex, jobs, learning, review, shows, system
@@ -20,7 +21,7 @@ from ct.ui.routers import codex, jobs, learning, review, shows, system
 @asynccontextmanager
 async def lifespan(app):
     prepare_data()
-    auth.init_db()
+    database.initialize()
     stop = start_worker()
     try:
         shows.resume_drafts()
