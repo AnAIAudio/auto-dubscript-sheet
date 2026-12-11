@@ -1,11 +1,29 @@
-from ct.ui import routes as web
+from ct.ui import job_files, job_queue
+from ct.ui.routers import jobs, system
+
+
+def test_app_registers_each_domain():
+    from ct.web import app
+
+    paths = app.openapi()["paths"]
+    for method, path in (
+        ("get", "/healthz"),
+        ("post", "/api/shows"),
+        ("post", "/api/jobs"),
+        ("get", "/api/jobs/{slug}/{ep}/review"),
+        ("post", "/api/jobs/{slug}/{ep}/codex/import"),
+        ("post", "/api/jobs/{slug}/{ep}/learning/force"),
+    ):
+        assert method in paths[path]
 
 
 def test_episode_number_from_file_names():
-    assert web.episode_from(["003_예시 예능(해외용)_3회_master-013_480p.mp4"]) == 3
-    assert web.episode_from(["SHOW EN EP10.xlsx"]) == 10
-    assert web.episode_from(["Sample Show_002_ESP.srt"]) == 2
-    assert web.episode_from(["video.mp4"]) is None
+    assert (
+        job_files.episode_from(["003_예시 예능(해외용)_3회_master-013_480p.mp4"]) == 3
+    )
+    assert job_files.episode_from(["SHOW EN EP10.xlsx"]) == 10
+    assert job_files.episode_from(["Sample Show_002_ESP.srt"]) == 2
+    assert job_files.episode_from(["video.mp4"]) is None
 
 
 def test_files_are_sorted_by_kind_and_srt_language(tmp_path):
@@ -17,7 +35,7 @@ def test_files_are_sorted_by_kind_and_srt_language(tmp_path):
     (tmp_path / "b.srt").write_text(
         "1\n00:00:01,000 --> 00:00:02,000\n¿Qué es esto? Está muy padre.\n", "utf-8"
     )
-    found = web.classify(tmp_path)
+    found = job_files.classify(tmp_path)
     assert (
         found["video"].name,
         found["template"].name,
@@ -27,7 +45,9 @@ def test_files_are_sorted_by_kind_and_srt_language(tmp_path):
 
 
 def test_kind_of_name():
-    assert [web.kind_of_name(n) for n in ("a.MP4", "t.xlsx", "e.srt", "x.txt")] == [
+    assert [
+        job_files.kind_of_name(n) for n in ("a.MP4", "t.xlsx", "e.srt", "x.txt")
+    ] == [
         "video",
         "template",
         "srt",
@@ -47,7 +67,7 @@ def test_new_upload_replaces_only_the_same_slot(tmp_path):
         (tmp_path / name).write_text(body, "utf-8")
     for name, body in (("new.xlsx", "x"), ("en_new.srt", en)):
         (tmp_path / name).write_text(body, "utf-8")
-    web.replace_older(tmp_path, [tmp_path / "new.xlsx", tmp_path / "en_new.srt"])
+    job_files.replace_older(tmp_path, [tmp_path / "new.xlsx", tmp_path / "en_new.srt"])
     assert sorted(p.name for p in tmp_path.iterdir()) == [
         "en_new.srt",
         "es.srt",
@@ -68,44 +88,38 @@ def test_spanish_sheet_is_a_draft_not_the_template(tmp_path):
         book.active.append([1, None, "00:00:01,000", "00:00:02,000", text])
         book.save(tmp_path / name)
     (tmp_path / "v.mp4").write_bytes(b"x")
-    found = web.classify(tmp_path)
+    found = job_files.classify(tmp_path)
     assert (
         found["template"].name == "SHOW en EP10.xlsx"
         and found["es_sheet"].name == "SHOW ES EP10.xlsx"
     )
-    srt = web.sheet_to_srt(found["es_sheet"], tmp_path / "es.srt").read_text("utf-8")
+    srt = job_files.sheet_to_srt(found["es_sheet"], tmp_path / "es.srt").read_text(
+        "utf-8"
+    )
     assert "00:00:01,000 --> 00:00:02,000" in srt and "Está muy padre" in srt
 
 
-def test_steps_switched_off_on_the_page_reach_the_next_run(tmp_path, monkeypatch):
+def test_steps_switched_off_on_the_page_reach_the_next_run(temp_show, monkeypatch):
     from types import SimpleNamespace
 
     from ct.core.util import dump, load
 
-    folder = tmp_path / "EP01"
-    folder.mkdir()
+    folder = temp_show.job(1)
+    inputs = folder / "inputs"
+    inputs.mkdir(parents=True)
+    (inputs / "v.mp4").touch()
     dump(folder / "web_state.json", {"status": "done"})
-    monkeypatch.setattr(web, "job_dir", lambda slug, ep: folder)
-    assert web.set_options(
-        "x", 1, {"no_fit": True, "no_emotion": True, "other": True}
+    assert jobs.set_options(
+        temp_show.slug, 1, {"no_fit": True, "no_emotion": True, "other": True}
     ) == {"no_tcritic": False, "no_fit": True, "no_emotion": True}
     assert "other" not in load(folder / "web_state.json")
-    files = {
-        "video": tmp_path / "v.mp4",
-        "template": None,
-        "en_srt": None,
-        "es_srt": None,
-        "es_sheet": None,
-        "ko_script": None,
-    }
-    monkeypatch.setattr(web, "classify", lambda f: files)
     seen = []
     monkeypatch.setattr(
-        web.subprocess,
+        job_queue.subprocess,
         "run",
         lambda args, **k: seen.append(args) or SimpleNamespace(returncode=0),
     )
-    web._run("x", 1)
+    job_queue._run(temp_show.slug, 1)
     assert (
         "--no-fit" in seen[0]
         and "--no-emotion" in seen[0]
@@ -114,7 +128,7 @@ def test_steps_switched_off_on_the_page_reach_the_next_run(tmp_path, monkeypatch
 
 
 def test_design_notes_page_has_every_item_complete_with_current_values():
-    d = web.design()
+    d = system.design()
     items = [i for g in d["groups"] for i in g["items"]]
     assert len({i["id"] for i in items}) == len(items) > 20
     assert all(

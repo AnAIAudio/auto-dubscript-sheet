@@ -10,7 +10,7 @@
      "what": "영상·템플릿·SRT·번역 초벌을 한꺼번에 넣어도 종류와 언어를 알아서 나눠요.",
      "how": "파일 확장자 + 안의 글자로 언어 판별 (영어 SRT/스페인어 SRT, 영어 시트=템플릿, 스페인어 시트=초벌 참고).",
      "why": "템플릿·자막·영상이 서로 다른 회차면 처음 단계에서 멈춰요. 잘못된 짝으로 1시간 돌리는 일을 막아요.",
-     "where": "ct/ui/routes.py · ct/pipeline/inputs.py"
+     "where": "ct/ui/job_files.py · ct/pipeline/inputs.py"
     },
     {
      "id": "track",
@@ -292,7 +292,7 @@
      "what": "단계마다 결과를 저장해서 다시 돌리면 끝난 단계는 건너뛰어요.",
      "how": "회차 폴더에 단계별 결과와 입력 서명 저장, 실행 잠금으로 같은 회차 동시 실행 방지.",
      "why": "서버를 다시 켜도 대기·실행 중이던 회차가 대기열로 돌아와요.",
-     "where": "ct/pipeline/run.py · ct/ui/routes.py"
+     "where": "ct/pipeline/run.py · ct/ui/job_queue.py"
     },
     {
      "id": "switches",
@@ -300,7 +300,7 @@
      "what": "회차 화면에서 번역 비평·길이 맞춤·감정 태그를 끄고 켤 수 있어요.",
      "how": "회차 설정에 저장 → 다음 실행에 반영.",
      "why": "사용량이 빠듯할 때나 시험할 때 단계를 뺄 수 있어요.",
-     "where": "ct/ui/routes.py"
+     "where": "ct/ui/routers/jobs.py"
     },
     {
      "id": "shows",

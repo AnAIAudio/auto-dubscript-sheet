@@ -105,7 +105,7 @@ docker run --rm dubscript-tests
 - **사람이 승인하기 전에는** 그 작품의 회차를 처리하지 않아요.
 - **화자 코드 규칙:** 예능은 사람, 드라마는 배역 기준이에요. 5자 이하 활동명은 그대로 쓰고, 아니면 이름 이니셜(`M.J`)을 써요. 겹치면 성 이니셜을 더해요. 대사 안에서는 코드 대신 이름을 풀어 써요.
 
-### [1] 입력 검사 (`ct/pipeline/inputs.py`, `ct/ui/routes.py`)
+### [1] 입력 검사 (`ct/pipeline/inputs.py`, `ct/ui/job_files.py`)
 - 영상, 템플릿 xlsx, SRT, 번역 초벌을 한꺼번에 넣어도 **종류와 언어를 내용으로 구분**해요.
 - 영어 자막·템플릿과 영상이 **같은 회차인지** 대사로 확인해요.
 - 템플릿이 없으면 줄을 직접 만들어요. 이건 검토용이고 납품용이 아니에요.
@@ -192,7 +192,7 @@ docker run --rm dubscript-tests
 | 위치 | 내용 |
 |---|---|
 | `ct/web.py` | 앱 진입점. Docker가 `python -m ct.web`으로 웹 서버를 시작합니다. |
-| `ct/ui/` | 웹 API, 화면 파일(`static/`), 설계 노트 |
+| `ct/ui/` | 도메인별 웹 API(`routers/`), 화면 파일(`static/`), 설계 노트 |
 | `ct/pipeline/` | 회차 입력 검사와 전체 작업 순서(`run.py`) |
 | `ct/shows/` | 작품 카드, 출연자 정보와 작품별 설정 |
 | `ct/media/` | 오디오 추출, 화면 자막 OCR, 음향 분석 |
