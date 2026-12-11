@@ -1,7 +1,11 @@
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const api = async (url, opts) => {
-  const r = await fetch(url, opts);
+  const r = await fetch(url, { credentials: "same-origin", ...opts });
+  if (r.status === 401) {
+    location.replace("/login");
+    throw new Error("다시 로그인해 주세요.");
+  }
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
   return r.json();
 };
@@ -19,6 +23,7 @@ async function services() {
   $("#services").innerHTML = Object.entries(s.services).filter(([k]) => k !== "gemini").map(([k, v]) =>
     `<span title="${esc(v.detail)}"><span class="dot ${v.ok ? "ok" : "bad"}"></span>${names[k]}</span>`).join("");
   renderNav(s);
+  $("#account-name").textContent = s.user.name;
   return s;
 }
 
@@ -630,7 +635,7 @@ function episodeCard(slug, st) {
     ${w ? `<p class="ok">대기 중: EP${pad(w.ep)} · ${w.files.map(esc).join(" · ")}</p>` : ""}
     <div class="row"><input type="file" id="ep_files" multiple>
       <label>회차 <input type="number" id="ep_no" min="1" max="99" style="width:70px" value="${w ? w.ep : ""}"></label>
-      <button id="ep_go">${w ? "바꿔 넣기" : "넣기"}</button><span id="ep_msg" class="mute"></span></div></div>`;
+      <button id="ep_go" ${w ? "disabled" : ""}>넣기</button><span id="ep_msg" class="mute"></span></div></div>`;
   $("#ep_go").onclick = async () => {
     const chosen = [...$("#ep_files").files];
     if (!chosen.length) { $("#ep_msg").innerHTML = '<span class="err">파일을 골라 주세요.</span>'; return; }
@@ -696,5 +701,6 @@ function route() {
   return home();
 }
 window.onhashchange = route;
+window.addEventListener("pageshow", (event) => { if (event.persisted) location.reload(); });
 route();
 setInterval(services, 30000);

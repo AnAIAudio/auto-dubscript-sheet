@@ -22,7 +22,7 @@ AWS Secrets Manager에 다음 필드를 가진 JSON 시크릿 하나를 만듭�
 | `CLAUDE_CODE_OAUTH_TOKEN` | 필수. CLI의 `claude setup-token`으로 발급한 해당 사용자의 구독 토큰 |
 | `GEMINI_API_KEY` | 선택. Gemini 화자 교차 확인을 사용할 때 추가 |
 
-프로젝트 루트의 `.env`에는 아래 두 설정만 둡니다. 아래 값은 예시입니다.
+프로젝트 루트의 `.env`에 AWS 설정을 추가합니다. 아래 값은 예시입니다.
 
 ```dotenv
 AWS_REGION=ap-northeast-2
@@ -52,16 +52,18 @@ eval "$(aws configure export-credentials --profile dubscript --format env)"
 
 ### 시작과 확인
 
+DubNote는 다른 AnAI 서비스와 같은 Microsoft 로그인 API를 사용합니다. 배포 환경에서는 `.env`의 `DUBSCRIPT_PUBLIC_ORIGIN`에 브라우저에서 접속할 HTTPS 주소를 지정하세요. 기본값은 `http://localhost:8790`입니다. 인증에 사용할 AnAI API의 Microsoft Entra 앱 등록에 **Web** 리디렉션 URI `<DUBSCRIPT_PUBLIC_ORIGIN>/microsoft`를 추가하세요. 개발용 AnAI API를 연결하려면 `ANAI_SERVICE_API_URL`을 해당 API 주소로 지정하세요. 기본값은 운영 AnAI API입니다.
+
 ```bash
 docker compose up -d --build
 docker compose exec app python -m ct.services.setup
 ```
 
-브라우저에서 **http://127.0.0.1:8790** 을 엽니다. 연결 검사에서 Groq와 Claude가 준비되면 작품을 만들고 회차 파일을 올릴 수 있습니다. Gemini는 선택 사항입니다. AWS 설정 전에도 홈 화면과 `/healthz`는 열리며, 왼쪽 아래 서비스 표시에서 설정 상태를 확인할 수 있습니다. Claude 상태는 CLI가 토큰을 인식하는지 확인하며 실제 번역 요청은 회차 실행 때 보냅니다.
+브라우저에서 **http://localhost:8790** 또는 설정한 사이트 주소를 열고 Microsoft 계정으로 로그인합니다. 사이드바에서 로그인한 계정을 확인하고 로그아웃할 수 있습니다. 세션은 8시간 동안 유효합니다. `/healthz`는 로그인 없이 확인할 수 있습니다. 로그인 후 왼쪽 아래에서 Groq와 Claude의 준비 상태를 확인하세요. Gemini는 선택 사항입니다.
 
 - 로그 확인은 `docker compose logs -f app`, 종료는 `docker compose down`입니다.
 - Compose의 `data` 볼륨을 `/data`에 연결합니다. 작품·목소리는 `shows/`, 작업·업로드·엑셀은 `jobs/`, 검수 꾸러미는 `codex_review/`, 사용량은 `usage/`, 화자 모델과 캐시는 `models/`, `huggingface/`에 보관합니다. 첫 화자 분석 때 Hugging Face에서 모델을 받습니다.
-- 기존 설치의 데이터는 서버를 중지한 상태에서 백업하고 새 볼륨에 복사합니다. 예를 들어 컨테이너가 실행 중이고 작업이 없는 초기 상태에서 `docker compose cp ./shows/. app:/data/shows/`, `docker compose cp ./jobs/. app:/data/jobs/`를 실행합니다. 복사 후 `docker compose exec -u root app chown -R 10001:10001 /data/shows /data/jobs`로 쓰기 권한을 맞추고 재시작합니다. 기존 Mac 키는 AWS 시크릿에 별도로 등록합니다.
+- 웹에서 만든 작품과 작업, 검수 꾸러미는 각 디렉터리의 AnAI 사용자 UUID 아래에 저장합니다. 기존 공용 데이터에는 소유자 정보가 없어 웹에서 자동 배정하지 않습니다. 기존 설치의 볼륨을 백업하고 소유자를 확인한 뒤 이관하세요. 회차 메타데이터에 기록된 입력·출력 파일의 절대 경로도 함께 확인하세요. CLI에서 사용자 작업을 처리할 때는 컨테이너 프로세스에 `DUBSCRIPT_JOB_OWNER=<사용자 UUID>`를 지정합니다.
 - 창에서 검수 꾸러미를 생성하면 ZIP으로 내려받을 수 있습니다. 데이터 볼륨 삭제(`docker compose down -v`)는 작품 데이터도 제거합니다.
 
 ### 개발 검증
@@ -87,13 +89,13 @@ docker run --rm dubscript-tests
         [8] 비평·검증 (화자 / 번역 / 길이 / 감정) ─▶ [9] 규칙 검사 ─▶ [10] 엑셀 ─▶ [11] 확인 목록
 ```
 
-단계마다 결과를 `jobs/<작품>/EPxx/`에 저장해요. 다시 돌리면 끝난 단계는 건너뛰어요.
+웹에서 등록한 회차는 `jobs/<사용자 UUID>/<작품>/EPxx/`에 저장해요. 같은 회차를 다시 업로드하면 기존 파일을 보존하고 충돌을 알려요. 기존 입력으로 재실행하려면 회차 화면의 ‘다시 돌리기’를 사용하세요.
 
 ---
 
 ## 3. 단계별 원리
 
-### 작품 카드 (`shows/<작품>/`): 모든 판단의 기준
+### 작품 카드 (`shows/<사용자 UUID>/<작품>/`)
 | 파일 | 역할 |
 |---|---|
 | `profile.json` | 화자 코드, 한국어 이름과 부르는 말(호칭), 번역 표기, 관계(존댓말 기준), 출연자 아닌 사람의 역할 코드, 받아쓰기 힌트 단어, 언어 |

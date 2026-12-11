@@ -55,27 +55,6 @@ def test_kind_of_name():
     ]
 
 
-def test_new_upload_replaces_only_the_same_slot(tmp_path):
-    en = "1\n00:00:01,000 --> 00:00:02,000\nWhat is this? You are here.\n"
-    es = "1\n00:00:01,000 --> 00:00:02,000\n¿Qué es esto? Está muy padre.\n"
-    for name, body in (
-        ("v.mp4", "x"),
-        ("old.xlsx", "x"),
-        ("en_old.srt", en),
-        ("es.srt", es),
-    ):
-        (tmp_path / name).write_text(body, "utf-8")
-    for name, body in (("new.xlsx", "x"), ("en_new.srt", en)):
-        (tmp_path / name).write_text(body, "utf-8")
-    job_files.replace_older(tmp_path, [tmp_path / "new.xlsx", tmp_path / "en_new.srt"])
-    assert sorted(p.name for p in tmp_path.iterdir()) == [
-        "en_new.srt",
-        "es.srt",
-        "new.xlsx",
-        "v.mp4",
-    ]
-
-
 def test_spanish_sheet_is_a_draft_not_the_template(tmp_path):
     from openpyxl import Workbook
 

@@ -279,4 +279,4 @@ if __name__ == "__main__":
     parser.add_argument("--ep", type=int, required=True)
     a = parser.parse_args()
     show.use(a.show, process=True)
-    tag_finished(show.JOBS / a.show / f"EP{a.ep:02d}", a.ep)
+    tag_finished(show.get(a.show).job(a.ep), a.ep)

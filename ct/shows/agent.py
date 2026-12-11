@@ -19,6 +19,7 @@ from pathlib import Path
 
 import requests
 
+from ct.core import workspace
 from ct.core.util import dump, load
 from ct.services import claude_cli
 from ct.shows.show import SHOWS
@@ -48,7 +49,7 @@ def slug_for(name):
 
 
 def folders(slug):
-    base = SHOWS / slug
+    base = workspace.show_dir(SHOWS, slug)
     return base, base / "materials", base / "agent"
 
 
@@ -973,7 +974,7 @@ def pending():
     """자료는 있지만 승인된 카드가 아직 없는 작품을 찾는다."""
     return sorted(
         p.parent.parent.name
-        for p in SHOWS.glob("*/agent/status.json")
+        for p in workspace.root(SHOWS).glob("*/agent/status.json")
         if not (p.parent.parent / "profile.json").is_file()
     )
 

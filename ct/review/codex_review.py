@@ -19,6 +19,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.datavalidation import DataValidation
 
+from ct.core import workspace
 from ct.core.util import dump, load
 from ct.review import review_apply
 from ct.shows import show
@@ -81,7 +82,7 @@ GUIDE = """# Codex 최종 검수 지침 · {title} EP{ep:02d}
 
 
 def export_folder(slug, episode):
-    return OUT_ROOT / f"{slug}_EP{episode:02d}"
+    return workspace.root(OUT_ROOT) / f"{slug}_EP{episode:02d}"
 
 
 def _basis(row):

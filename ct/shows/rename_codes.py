@@ -15,6 +15,7 @@ import time
 
 import numpy as np
 
+from ct.core import workspace
 from ct.shows.show import SHOWS
 
 
@@ -39,7 +40,7 @@ def _text(text, mapping):
 
 
 def rename(slug, mapping, log=print):
-    base = SHOWS / slug
+    base = workspace.show_dir(SHOWS, slug)
     profile_path = base / "profile.json"
     profile = json.loads(profile_path.read_text("utf-8"))
     codes = [c["code"] for c in profile["cast"]]

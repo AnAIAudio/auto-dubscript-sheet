@@ -3,14 +3,15 @@ import re
 import time
 from pathlib import Path
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
+from ct.core import workspace
 from ct.core.util import ROOT, load
 from ct.shows import agent, show
 from ct.translation import lang
 from ct.ui.job_files import outputs
-from ct.ui.job_queue import OPTIONS, QUEUE, RUNNING
+from ct.ui.job_queue import LOCK, OPTIONS, QUEUE, RUNNING
 
 UI_DIR = Path(__file__).resolve().parents[1]
 STATIC = UI_DIR / "static"
@@ -63,13 +64,16 @@ def design():
 
 
 @router.get("/api/status")
-def status():
+def status(request: Request):
     now = time.time()
     if now - _status_cache.get("t", 0) > 300:
         from ct.services.setup import service_status
 
         _status_cache.update(t=now, services=service_status())
     shows, jobs = [], []
+    with LOCK:
+        queue = [(slug, ep) for owner, slug, ep in QUEUE if owner == workspace.owner()]
+        running = RUNNING.get("job")
     for slug in show.all_slugs():
         current = show.get(slug)
         shows.append(
@@ -95,12 +99,12 @@ def status():
                     "ep": ep,
                     "status": st.get("status", "none"),
                     "outputs": outputs(slug, ep),
-                    "queued": (slug, ep) in QUEUE,
+                    "queued": (slug, ep) in queue,
                     "stats": load(folder / "review_stats.json"),
                 }
             )
     agents = []  # 에이전트가 만들었거나 작성 중인 모든 작품 카드(왼쪽 메뉴)
-    for path in sorted(show.SHOWS.glob("*/agent/status.json")):
+    for path in sorted(workspace.root(show.SHOWS).glob("*/agent/status.json")):
         slug, st = path.parent.parent.name, load(path, {})
         agents.append(
             {
@@ -113,12 +117,13 @@ def status():
             }
         )
     return {
+        "user": request.state.user,
         "services": _status_cache["services"],
         "shows": shows,
         "langs": lang.choices(),
         "pending_shows": agent.pending(),
         "jobs": jobs,
-        "running": RUNNING.get("job"),
-        "queue": QUEUE,
+        "running": running[1:] if running and running[0] == workspace.owner() else None,
+        "queue": queue,
         "agents": agents,
     }

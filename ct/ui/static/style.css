@@ -11,6 +11,11 @@
 html, body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.55 -apple-system, "Apple SD Gothic Neo", sans-serif; }
 body { display: flex; min-height: 100vh; }
 a { color: var(--acc); }
+.login { align-items: center; justify-content: center; padding: 20px; }
+.login .login-card { width: min(100%, 380px); padding: 32px; text-align: center; }
+.login .err:empty { display: none; }
+.account { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.account span { overflow-wrap: anywhere; }
 
 /* ---------- 왼쪽 메뉴 ---------- */
 #side { width: 252px; flex: none; background: #fff; border-right: 1px solid var(--line); padding: 18px 14px; display: flex; flex-direction: column;

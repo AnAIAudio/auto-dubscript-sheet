@@ -5,11 +5,17 @@ from pathlib import Path
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 
+from ct.core import workspace
 from ct.core.util import dump, load
 from ct.review import review_apply
 from ct.shows import show
-from ct.ui.job_files import episode_from, job_dir, outputs, replace_older, store_uploads
-from ct.ui.job_queue import LOCK, OPTIONS, QUEUE, RUNNING, queue_job
+from ct.ui.job_files import (
+    episode_from,
+    job_dir,
+    outputs,
+    staged_episode,
+)
+from ct.ui.job_queue import APPROVAL_LOCK, LOCK, OPTIONS, QUEUE, RUNNING, queue_job
 
 router = APIRouter(prefix="/api/jobs")
 
@@ -85,7 +91,7 @@ async def create_job(
     slug: str = Form(show.DEFAULT),
     options: str = Form("{}"),
 ):
-    if not (show.SHOWS / slug / "profile.json").is_file():
+    if not (workspace.show_dir(show.SHOWS, slug) / "profile.json").is_file():
         raise HTTPException(
             400,
             "작품 카드가 승인되지 않았어요. 먼저 '새 작품 준비'에서 정보 수집과 승인을 끝내 주세요.",
@@ -96,10 +102,15 @@ async def create_job(
         raise HTTPException(
             400, "회차 번호를 파일 이름에서 찾지 못했어요. 회차 번호를 적어 주세요."
         )
-    folder = job_dir(slug, episode) / "inputs"
-    saved = await store_uploads(files, folder)
-    replace_older(folder, saved)
-    return queue_job(slug, episode, gemini, json.loads(options or "{}"))
+    try:
+        settings = json.loads(options or "{}")
+        if not isinstance(settings, dict):
+            raise ValueError()
+    except ValueError:
+        raise HTTPException(400, "회차 옵션을 확인해 주세요.")
+    async with staged_episode(slug, files) as stage:
+        with APPROVAL_LOCK:
+            return queue_job(stage, slug, episode, gemini, settings)
 
 
 @router.post("/{slug}/{ep}/options")
@@ -120,16 +131,14 @@ def set_options(slug: str, ep: int, body: dict):
 def rerun(slug: str, ep: int):
     if not (job_dir(slug, ep) / "inputs").is_dir():
         raise HTTPException(404, "입력 파일이 없어요.")
+    item = (workspace.owner(), slug, ep)
     with LOCK:
-        if RUNNING.get("job") == (
-            slug,
-            ep,
-        ):  # 실행 중 다시 눌러도 현재 실행 상태를 유지한다.
+        if RUNNING.get("job") == item:
             return {"ok": True, "running": True}
-        if (slug, ep) not in QUEUE:
-            QUEUE.append((slug, ep))
-    state = load(job_dir(slug, ep) / "web_state.json", {})
-    dump(job_dir(slug, ep) / "web_state.json", {**state, "status": "queued"})
+        if item not in QUEUE:
+            state = load(job_dir(slug, ep) / "web_state.json", {})
+            dump(job_dir(slug, ep) / "web_state.json", {**state, "status": "queued"})
+            QUEUE.append(item)
     return {"ok": True}
 
 

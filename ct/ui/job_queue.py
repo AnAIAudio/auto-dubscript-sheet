@@ -1,15 +1,18 @@
+import os
 import subprocess
 import sys
 import threading
 import time
 from pathlib import Path
 
-from fastapi import HTTPException
-
-from ct.core.util import JOBS, ROOT, dump, load
-from ct.ui.job_files import classify, job_dir, sheet_to_srt
+from ct.core import workspace
+from ct.core.util import ROOT, dump, load
+from ct.shows import show
+from ct.ui.job_files import classify, job_dir, publish_episode, sheet_to_srt
 
 QUEUE, RUNNING, LOCK = [], {}, threading.Lock()
+# 카드 승인과 첫 회차 등록이 동시에 일어나도 대기 중인 입력을 먼저 등록한다.
+APPROVAL_LOCK = threading.Lock()
 # 회차별로 끌 수 있는 단계. web_state.json의 키를 ct.pipeline.run의 --no-xxx 옵션으로 전달하며 기본값은 켜짐이다.
 OPTIONS = {"no_tcritic": "번역 비평", "no_fit": "길이 맞춤", "no_emotion": "감정 태그"}
 
@@ -83,8 +86,11 @@ def _run(slug, ep):
             )
             return
     with (job / "run.log").open("w", encoding="utf-8") as log:
+        env = os.environ.copy()
+        if workspace.owner():
+            env[workspace.OWNER_ENV] = workspace.owner()
         code = subprocess.run(
-            args, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT
+            args, cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT
         ).returncode
     state = load(job / "web_state.json")
     dump(
@@ -98,48 +104,56 @@ def _run(slug, ep):
     )
 
 
-def _worker():
-    while True:
+def _worker(stop):
+    while not stop.is_set():
         with LOCK:
             item = QUEUE.pop(0) if QUEUE else None
+            if item:
+                RUNNING["job"] = item
         if item is None:
-            time.sleep(1)
+            stop.wait(1)
             continue
-        slug, ep = item
-        RUNNING["job"] = item
-        try:
-            _run(slug, ep)
-        except (
-            Exception
-        ) as error:  # 대기열을 계속 처리하고 실패 사유는 화면에 표시한다.
-            state = load(job_dir(slug, ep) / "web_state.json", {})
-            dump(
-                job_dir(slug, ep) / "web_state.json",
-                {**state, "status": "failed", "error": str(error)},
-            )
-        RUNNING.pop("job", None)
+        user_id, slug, ep = item
+        with workspace.for_owner(user_id):
+            try:
+                _run(slug, ep)
+            except Exception as error:
+                path = (
+                    workspace.show_dir(show.JOBS, slug)
+                    / f"EP{ep:02d}"
+                    / "web_state.json"
+                )
+                dump(path, {**load(path, {}), "status": "failed", "error": str(error)})
+            finally:
+                with LOCK:
+                    RUNNING.pop("job", None)
 
 
 def _resume_jobs():
     """서버 중단 당시 대기 또는 실행 중이던 회차를 다시 대기열에 넣는다. 완료된 단계는 캐시를 사용한다."""
-    for state in sorted(JOBS.glob("*/EP*/web_state.json")):
-        if load(state, {}).get("status") in ("queued", "running"):
-            QUEUE.append((state.parent.parent.name, int(state.parent.name[2:])))
+    for state in sorted(show.JOBS.glob("*/*/EP*/web_state.json")):
+        user_id, slug, episode, _ = state.relative_to(show.JOBS).parts
+        if (
+            workspace.is_owner(user_id)
+            and episode[2:].isdigit()
+            and load(state, {}).get("status") in ("queued", "running")
+        ):
+            QUEUE.append((user_id, slug, int(episode[2:])))
 
 
 def start_worker():
     _resume_jobs()
-    threading.Thread(target=_worker, daemon=True).start()
+    stop = threading.Event()
+    threading.Thread(target=_worker, args=(stop,), daemon=True).start()
+    return stop
 
 
-def queue_job(slug, episode, gemini=False, options=None):
-    """jobs/<slug>/EPxx/inputs에 있는 입력을 확인하고 회차를 대기열에 넣는다."""
-    found = classify(job_dir(slug, episode) / "inputs")
-    if not found["video"]:
-        raise HTTPException(400, "영상 파일(mp4 등)이 필요해요.")
+def queue_job(stage, slug, episode, gemini=False, options=None):
+    """입력과 대기 상태를 함께 게시해 재시작 시에도 완성된 회차만 복구한다."""
+    found = classify(stage / "inputs")
     files = {k: (v.name if isinstance(v, Path) else v) for k, v in found.items()}
     dump(
-        job_dir(slug, episode) / "web_state.json",
+        stage / "web_state.json",
         {
             "status": "queued",
             "gemini": gemini,
@@ -148,8 +162,8 @@ def queue_job(slug, episode, gemini=False, options=None):
         },
     )
     with LOCK:
-        if (slug, episode) not in QUEUE and RUNNING.get("job") != (slug, episode):
-            QUEUE.append((slug, episode))
+        publish_episode(stage, job_dir(slug, episode))
+        QUEUE.append((workspace.owner(), slug, episode))
     return {
         "show": slug,
         "ep": episode,

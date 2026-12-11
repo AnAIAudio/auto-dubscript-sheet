@@ -15,6 +15,7 @@ from contextvars import ContextVar
 from functools import cache
 from pathlib import Path
 
+from ct.core import workspace
 from ct.core.util import JOBS, ROOT
 from ct.translation import lang as _lang
 
@@ -28,9 +29,10 @@ _process = {
 
 
 class Show:
-    def __init__(self, slug):
+    def __init__(self, slug, directory, jobs):
         self.slug = slug
-        self.dir = SHOWS / slug
+        self.dir = directory
+        self.jobs = jobs
         self.profile = json.loads((self.dir / "profile.json").read_text("utf-8"))
 
     # 출연자
@@ -83,10 +85,6 @@ class Show:
     def voices(self):
         return self.dir / "voices"
 
-    @property
-    def jobs(self):
-        return JOBS / self.slug
-
     def job(self, ep):
         return self.jobs / f"EP{ep:02d}"
 
@@ -131,15 +129,16 @@ class Show:
 
 
 @cache
-def _load(slug, mtime):
-    return Show(slug)
+def _load(slug, directory, jobs, mtime):
+    return Show(slug, directory, jobs)
 
 
 def get(slug):
-    path = SHOWS / slug / "profile.json"
+    directory = workspace.show_dir(SHOWS, slug)
+    path = directory / "profile.json"
     if not path.is_file():
         raise KeyError(f"작품 '{slug}'이(가) 없어요 (shows/{slug}/profile.json).")
-    return _load(slug, path.stat().st_mtime)  # 프로필이 변경되면 다시 읽는다.
+    return _load(slug, directory, workspace.root(JOBS) / slug, path.stat().st_mtime_ns)
 
 
 def current():
@@ -166,7 +165,7 @@ def use_job(job):
 
 
 def all_slugs():
-    return sorted(p.parent.name for p in SHOWS.glob("*/profile.json"))
+    return sorted(p.parent.name for p in workspace.root(SHOWS).glob("*/profile.json"))
 
 
 # 파이프라인 전반에서 쓰는 짧은 호출 이름

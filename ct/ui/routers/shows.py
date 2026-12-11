@@ -2,20 +2,21 @@ import re
 import shutil
 import threading
 import time
+from contextvars import copy_context
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 
+from ct.core import workspace
 from ct.core.util import dump, load
 from ct.shows import agent, show
 from ct.translation import lang
 from ct.ui.job_files import (
-    classify,
     episode_from,
-    job_dir,
-    replace_older,
+    publish_episode,
+    staged_episode,
     store_uploads,
 )
-from ct.ui.job_queue import queue_job
+from ct.ui.job_queue import APPROVAL_LOCK, queue_job
 
 router = APIRouter(prefix="/api/shows")
 
@@ -54,7 +55,7 @@ def _draft_in_background(slug):
                 },
             )
 
-    threading.Thread(target=work, daemon=True).start()
+    threading.Thread(target=copy_context().run, args=(work,), daemon=True).start()
 
 
 async def _save_materials(slug, links, notes, files):
@@ -80,12 +81,18 @@ async def create_show(
     lang_code: str = Form("es-MX"),
 ):
     slug = agent.slug_for(slug or title)
-    if (show.SHOWS / slug / "profile.json").is_file():
+    base, _, folder = agent.folders(slug)
+    try:
+        base.mkdir(parents=True)
+    except FileExistsError:
         raise HTTPException(
-            400, f"'{slug}' 작품이 이미 있어요. 다른 영문 이름을 써 주세요."
+            409, f"'{slug}' 작품이 이미 있어요. 다른 영문 이름을 써 주세요."
         )
-    await _save_materials(slug, links, notes, files)
-    _, _, folder = agent.folders(slug)
+    try:
+        await _save_materials(slug, links, notes, files)
+    except BaseException:
+        shutil.rmtree(base)
+        raise
     dump(
         folder / "status.json",
         {
@@ -115,15 +122,16 @@ async def add_materials(
 
 @router.get("/{slug}")
 def show_state(slug: str):
-    if not (show.SHOWS / slug).is_dir():
+    base, _, _ = agent.folders(slug)
+    if not base.is_dir():
         raise HTTPException(404, "없는 작품이에요.")
     st = agent.state(slug)
-    profile = load(show.SHOWS / slug / "profile.json", {})
+    profile = load(base / "profile.json", {})
     st["lang"] = lang.code(profile.get("lang") or st.get("lang") or lang.DEFAULT)
     st["lang_label"] = lang.info(st["lang"])["label"]
     st["lang_ko"] = lang.ko(st["lang"])
     st["waiting_episode"] = load(
-        agent.folders(slug)[2] / "waiting_episode" / "episode.json"
+        workspace.show_dir(show.JOBS, slug) / ".waiting" / "episode.json"
     )
     if st.get("draft") and st.get("approved"):
         st["draft"]["draft"] = _live_card(slug, st["draft"]["draft"])
@@ -157,7 +165,8 @@ def _live_card(slug, draft):
     """승인된 작품은 현재 profile.json과 style.md의 값으로 표시해 승인 이후 편집도 반영한다.
     출연자마다 에이전트가 기록한 출처와 신뢰도는 유지한다.
     """
-    profile = load(show.SHOWS / slug / "profile.json", {})
+    base, _, _ = agent.folders(slug)
+    profile = load(base / "profile.json", {})
     by_name = {c.get("name_ko"): c for c in draft.get("cast", [])}
     cast = []
     for c in profile.get("cast", []):
@@ -175,7 +184,7 @@ def _live_card(slug, draft):
                 "confidence": origin.get("confidence", "alta"),
             }
         )
-    style = show.SHOWS / slug / "style.md"
+    style = base / "style.md"
     return {
         **draft,
         "cast": cast,
@@ -198,47 +207,42 @@ async def show_episode(
         raise HTTPException(404, "없는 작품이에요.")
     names = [f.filename or "" for f in files]
     episode = int(ep) if ep.strip().isdigit() else episode_from(names) or 1
-    if (
-        show.SHOWS / slug / "profile.json"
-    ).is_file():  # 이미 승인된 작품은 홈 화면과 같은 방식으로 처리한다.
-        folder = job_dir(slug, episode) / "inputs"
-        replace_older(folder, await store_uploads(files, folder))
-        return {**queue_job(slug, episode), "waiting": False}
-    folder = agent.folders(slug)[2] / "waiting_episode"
-    if folder.is_dir():
-        shutil.rmtree(folder)
-    await store_uploads(files, folder / "inputs")
-    if not classify(folder / "inputs")["video"]:
-        shutil.rmtree(folder)
-        raise HTTPException(400, "영상 파일(mp4 등)이 필요해요.")
-    dump(
-        folder / "episode.json",
-        {"ep": episode, "files": sorted(p.name for p in (folder / "inputs").iterdir())},
-    )
+    async with staged_episode(slug, files) as stage:
+        with APPROVAL_LOCK:
+            if (agent.folders(slug)[0] / "profile.json").is_file():
+                return {**queue_job(stage, slug, episode), "waiting": False}
+            dump(
+                stage / "episode.json",
+                {
+                    "ep": episode,
+                    "files": sorted(p.name for p in (stage / "inputs").iterdir()),
+                },
+            )
+            publish_episode(stage, workspace.show_dir(show.JOBS, slug) / ".waiting")
     return {"ep": episode, "waiting": True}
 
 
 @router.post("/{slug}/approve")
 def approve_show(slug: str, body: dict):
-    try:
-        profile = agent.approve(slug, body)
-    except ValueError as error:
-        raise HTTPException(400, str(error))
-    started = None
-    waiting = agent.folders(slug)[2] / "waiting_episode"
-    if (waiting / "episode.json").is_file():  # 승인 전에 등록해 둔 회차를 시작한다.
-        episode = load(waiting / "episode.json")["ep"]
-        target = job_dir(slug, episode) / "inputs"
-        target.mkdir(parents=True, exist_ok=True)
-        for path in (waiting / "inputs").iterdir():
-            shutil.move(str(path), target / path.name)
-        shutil.rmtree(waiting)
-        started = queue_job(slug, episode)
+    if not agent.folders(slug)[0].is_dir():
+        raise HTTPException(404, "없는 작품이에요.")
+    with APPROVAL_LOCK:
+        try:
+            profile = agent.approve(slug, body)
+        except ValueError as error:
+            raise HTTPException(400, str(error))
+        started = None
+        waiting = workspace.show_dir(show.JOBS, slug) / ".waiting"
+        if (waiting / "episode.json").is_file():
+            episode = load(waiting / "episode.json")["ep"]
+            started = queue_job(waiting, slug, episode)
     return {"ok": True, "profile": profile, "started": started}
 
 
 def resume_drafts():
     """서버 재시작으로 중단된 카드 초안 작성을 이어서 실행한다. 완료된 단계는 캐시를 사용한다."""
-    for status in show.SHOWS.glob("*/agent/status.json"):
-        if load(status, {}).get("status") == "drafting":
-            _draft_in_background(status.parent.parent.name)
+    for status in show.SHOWS.glob("*/*/agent/status.json"):
+        owner, slug, _, _ = status.relative_to(show.SHOWS).parts
+        if workspace.is_owner(owner) and load(status, {}).get("status") == "drafting":
+            with workspace.for_owner(owner):
+                _draft_in_background(slug)
