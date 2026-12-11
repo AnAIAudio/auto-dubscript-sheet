@@ -13,7 +13,7 @@ from ct.ui.routers import codex, jobs, learning, review, shows, system
 
 prepare_data()
 
-app = FastAPI(title="auto-dubscript-sheet")
+app = FastAPI(title="DubNote")
 app.mount("/static", StaticFiles(directory=system.STATIC), name="static")
 app.include_router(system.router)
 app.include_router(jobs.router)
