@@ -16,8 +16,15 @@ def secrets(monkeypatch):
         aws_access_key_id="testing",
         aws_secret_access_key="testing",
     )
-    monkeypatch.setattr(keys.boto3, "client", lambda *args, **kwargs: client)
-    monkeypatch.setenv("DUBSCRIPT_SECRET_ID", "testing/app")
+
+    def get_client(service, *, region_name, config):
+        assert service == "secretsmanager"
+        assert region_name == "us-east-1"
+        return client
+
+    monkeypatch.setattr(keys.boto3, "client", get_client)
+    monkeypatch.setenv("DUBSCRIPT_DB_SECRET_ID", "testing/shared")
+    monkeypatch.setenv("DUBSCRIPT_DB_SECRET_REGION", "us-east-1")
     monkeypatch.setattr(keys, "_expires", 0)
     monkeypatch.setattr(keys, "_values", {})
     with Stubber(client) as stub:
@@ -34,7 +41,7 @@ def test_rotated_credentials_only_reach_their_consumer(secrets, monkeypatch):
                     {"GROQ_API_KEY": "test-asr", "CLAUDE_CODE_OAUTH_TOKEN": token}
                 )
             },
-            {"SecretId": "testing/app"},
+            {"SecretId": "testing/shared"},
         )
     monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "test-aws")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-paid-api")
@@ -64,13 +71,21 @@ def test_secret_errors_do_not_disclose_values(secrets):
     assert "private-detail" not in str(error.value)
 
 
-def test_missing_configuration_keeps_service_status_available(monkeypatch):
-    monkeypatch.setattr(keys, "_expires", 0)
-    monkeypatch.delenv("DUBSCRIPT_SECRET_ID", raising=False)
-    assert all(
-        not service["ok"] and "DUBSCRIPT_SECRET_ID" in service["detail"]
-        for service in setup.service_status().values()
+def test_missing_ai_fields_keep_service_status_available(secrets):
+    secrets.add_response(
+        "get_secret_value", {"SecretString": '{"claude_key":"test-api"}'}
     )
+    assert all(
+        not service["ok"] and keys.FIELDS[name] in service["detail"]
+        for name, service in setup.service_status().items()
+    )
+
+
+def test_gemini_reads_existing_shared_field(secrets):
+    secrets.add_response(
+        "get_secret_value", {"SecretString": '{"gemini_key":"test-gemini"}'}
+    )
+    assert keys.get("gemini") == "test-gemini"
 
 
 def test_tesseract_converts_words_to_bottom_left_line_box(monkeypatch, tmp_path):
@@ -96,28 +111,39 @@ def test_tesseract_converts_words_to_bottom_left_line_box(monkeypatch, tmp_path)
     ("environment", "expected"),
     [("development", "dev/rds/anai-dev"), ("production", "production/rds/anai-wave")],
 )
-def test_db_reads_only_existing_shared_secret_fields(
+def test_db_and_ai_read_the_same_environment_secret(
     monkeypatch, environment, expected
 ):
     from ct.services import database
 
     seen = []
 
-    def read(secret, fields, region):
-        assert (secret, tuple(fields), region) == (
-            expected,
-            ("host", "username", "password"),
-            "ap-northeast-1",
-        )
-        seen.append(secret)
-        return {"host": "db.example", "username": "app", "password": "test-password "}
+    class Client:
+        def get_secret_value(self, *, SecretId):
+            seen.append(SecretId)
+            return {
+                "SecretString": json.dumps(
+                    {
+                        "host": "db.example",
+                        "username": "app",
+                        "password": "test-password ",
+                        "GROQ_API_KEY": "test-asr",
+                    }
+                )
+            }
+
+    def get_client(service, *, region_name, config):
+        assert (service, region_name) == ("secretsmanager", "ap-northeast-1")
+        return Client()
 
     monkeypatch.setenv("RUN_ENV", environment)
     monkeypatch.delenv("DUBSCRIPT_DB_SECRET_ID", raising=False)
     monkeypatch.delenv("DUBSCRIPT_DB_SECRET_REGION", raising=False)
     monkeypatch.setattr(database, "_expiry", 0)
     monkeypatch.setattr(database, "_credentials", {})
-    monkeypatch.setattr(keys, "read_fields", read)
+    monkeypatch.setattr(keys, "_expires", 0)
+    monkeypatch.setattr(keys, "_values", {})
+    monkeypatch.setattr(keys.boto3, "client", get_client)
     monkeypatch.setattr(database.psycopg, "connect", lambda **options: options)
     options = database.connect()
     assert (
@@ -127,3 +153,4 @@ def test_db_reads_only_existing_shared_secret_fields(
         options["sslmode"],
     ) == ("anai", 5432, "test-password ", "verify-full")
     assert database.connect() == options and seen == [expected]
+    assert keys.get("groq") == "test-asr" and seen == [expected, expected]

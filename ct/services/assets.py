@@ -13,7 +13,7 @@ import boto3
 from botocore.config import Config
 
 from ct.core.util import dump, load
-from ct.services.database import production
+from ct.services.keys import production
 
 
 def bucket():

@@ -14,21 +14,16 @@ Windows와 macOS는 Docker Desktop의 Linux 컨테이너 모드, Linux는 Docker
 
 ### AWS 인증 설정
 
-AI 서비스 키는 DubNote 전용 JSON 시크릿 하나에 저장합니다. 개발 이름은 `auto-dubscript-sheet/dev`, 운영 이름은 `auto-dubscript-sheet/prod`를 권장합니다. `DUBSCRIPT_SECRET_ID`로 이름을 지정합니다.
+DB 접속 정보와 AI 서비스 키는 도쿄 리전(`ap-northeast-1`)의 기존 AnAI DB 시크릿에서 읽습니다. 기본값인 개발 환경은 `dev/rds/anai-dev`, `RUN_ENV=production`은 `production/rds/anai-wave`를 사용합니다.
 
 | 필드 | 용도 |
 |---|---|
+| `host`, `username`, `password` | 필수. PostgreSQL 호스트, 계정, 비밀번호 |
 | `GROQ_API_KEY` | 필수. Groq 받아쓰기 키 |
 | `CLAUDE_CODE_OAUTH_TOKEN` | 필수. CLI의 `claude setup-token`으로 발급한 해당 사용자의 구독 토큰 |
-| `GEMINI_API_KEY` | 선택. Gemini 화자 교차 확인을 사용할 때 추가 |
+| `gemini_key` 또는 `GEMINI_API_KEY` | 선택. Gemini 화자 교차 확인용 키. 두 값이 모두 있으면 `GEMINI_API_KEY`를 사용합니다. |
 
-프로젝트 루트의 `.env`에 AWS 설정을 추가합니다. 아래 값은 예시입니다.
-
-```dotenv
-RUN_ENV=development
-AWS_REGION=ap-northeast-2
-DUBSCRIPT_SECRET_ID=auto-dubscript-sheet/dev
-```
+시크릿 이름이나 리전을 변경하려면 프로젝트 루트의 `.env`에 `DUBSCRIPT_DB_SECRET_ID`, `DUBSCRIPT_DB_SECRET_REGION`을 설정합니다. 두 설정은 DB와 AI 서비스에 함께 적용됩니다.
 
 앱은 AWS SDK로 현재 시크릿을 읽습니다. 실행 주체에 해당 ARN의 `secretsmanager:GetSecretValue`를 부여하세요. 고객 관리형 KMS 키로 암호화한 경우에는 그 키의 `kms:Decrypt`도 필요합니다. 값은 프로세스 메모리에 5분간 캐시합니다. 토큰을 교체하면 이후 요청에서 새 값을 가져옵니다.
 
@@ -58,9 +53,9 @@ eval "$(aws configure export-credentials --profile dubscript --format env)"
 | 개발 (기본) | `dev/rds/anai-dev` | `anai-dubnote-assets-dev` |
 | 운영 (`RUN_ENV=production`) | `production/rds/anai-wave` | `anai-dubnote-assets-prod` |
 
-DB 시크릿은 기존 AnAI 서비스와 같은 `ap-northeast-1`에서 조회합니다. JSON의 `host`, `username`, `password` 세 필드만 사용하며, DB 이름은 `anai`, 포트는 `5432`입니다. DB 비밀번호를 DubNote 전용 시크릿에 복사할 필요가 없습니다. 시크릿 이름이나 리전을 변경할 때는 `DUBSCRIPT_DB_SECRET_ID`, `DUBSCRIPT_DB_SECRET_REGION`을 지정합니다. 컨테이너에서 DB 호스트에 접속할 수 있어야 하며 RDS CA로 서버 인증서를 검증합니다.
+DB 이름은 `anai`, 포트는 `5432`입니다. 컨테이너에서 DB 호스트에 접속할 수 있어야 하며 RDS CA로 서버 인증서를 검증합니다.
 
-S3 버킷도 기본 리전은 `ap-northeast-1`입니다. 미리 생성한 버킷의 퍼블릭 액세스 차단을 활성화하고, 다른 이름이나 리전을 사용할 때는 `DUBSCRIPT_S3_BUCKET`, `DUBSCRIPT_S3_REGION`을 설정합니다. 실행 역할에 위 두 시크릿의 `secretsmanager:GetSecretValue`와 버킷의 `shows/*`, `jobs/*` 객체에 대한 `s3:GetObject`, `s3:PutObject`, `s3:AbortMultipartUpload`를 부여하세요. 고객 관리형 KMS 키를 사용하면 S3 객체에 대한 `kms:GenerateDataKey`, `kms:Decrypt` 권한도 필요합니다.
+S3 버킷도 기본 리전은 `ap-northeast-1`입니다. 미리 생성한 버킷의 퍼블릭 액세스 차단을 활성화하고, 다른 이름이나 리전을 사용할 때는 `DUBSCRIPT_S3_BUCKET`, `DUBSCRIPT_S3_REGION`을 설정합니다. 실행 역할에 버킷의 `shows/*`, `jobs/*` 객체에 대한 `s3:GetObject`, `s3:PutObject`, `s3:AbortMultipartUpload`를 부여하세요. 고객 관리형 KMS 키를 사용하면 S3 객체에 대한 `kms:GenerateDataKey`, `kms:Decrypt` 권한도 필요합니다.
 
 앱은 시작할 때 `anai` DB에 `dubnote` 스키마와 전용 테이블을 준비합니다. DB 계정에는 최초 스키마·테이블 생성 및 이후 읽기·쓰기 권한이 필요합니다. 작품·회차·작업 대기열·검수 변경 이력·로그인 세션은 PostgreSQL에 저장하며, 사용자별 S3 객체 키도 같은 DB에 기록합니다. 원본·결과 시트·검수 ZIP·음성 및 파이프라인 복구 파일은 S3에 저장합니다. 다운로드는 서버가 세션 소유자를 조회한 뒤 발급한 5분짜리 URL을 사용합니다.
 

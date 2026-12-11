@@ -23,24 +23,31 @@ class SecretError(RuntimeError):
     """SDK 응답이나 시크릿 내용을 노출하지 않고 화면에 표시할 수 있는 오류."""
 
 
+def production():
+    return os.getenv("RUN_ENV") == "production"
+
+
 def get(name):
     global _values, _expires
     field = FIELDS[name]
     with _lock:
         if time.monotonic() >= _expires:
-            secret_id = os.environ.get("DUBSCRIPT_SECRET_ID")
-            if not secret_id:
-                raise SecretError("DUBSCRIPT_SECRET_ID를 설정하세요.")
-            _values = read_fields(secret_id, FIELDS.values())
+            _values = read_fields((*FIELDS.values(), "gemini_key"))
             _expires = time.monotonic() + 300
-        return _values[field].strip() or None
+        value = _values[field].strip()
+        if name == "gemini" and not value:
+            value = _values["gemini_key"].strip()
+        return value or None
 
 
-def read_fields(secret_id, fields, region=None):
+def read_fields(fields):
+    secret_id = os.getenv("DUBSCRIPT_DB_SECRET_ID") or (
+        "production/rds/anai-wave" if production() else "dev/rds/anai-dev"
+    )
     try:
         client = boto3.client(
             "secretsmanager",
-            region_name=region,
+            region_name=os.getenv("DUBSCRIPT_DB_SECRET_REGION") or "ap-northeast-1",
             config=Config(
                 connect_timeout=3,
                 read_timeout=5,

@@ -1,6 +1,5 @@
 """AWS SDK의 기본 자격 증명으로 시크릿을 조회해 anai-service-api와 같은 DB에 연결한다."""
 
-import os
 import threading
 import time
 from functools import cache
@@ -15,23 +14,11 @@ _credentials = {}
 _expiry = 0.0
 
 
-def production():
-    return os.getenv("RUN_ENV") == "production"
-
-
 def connect():
     global _credentials, _expiry
     with _lock:
         if time.monotonic() >= _expiry:
-            secret = os.getenv("DUBSCRIPT_DB_SECRET_ID") or (
-                "production/rds/anai-wave" if production() else "dev/rds/anai-dev"
-            )
-            fields = ("host", "username", "password")
-            values = keys.read_fields(
-                secret,
-                fields,
-                os.getenv("DUBSCRIPT_DB_SECRET_REGION", "ap-northeast-1"),
-            )
+            values = keys.read_fields(("host", "username", "password"))
             if not all(values.values()):
                 raise keys.SecretError(
                     "DB 시크릿에 host, username, password가 필요합니다."
