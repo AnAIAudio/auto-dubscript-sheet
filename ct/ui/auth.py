@@ -21,6 +21,12 @@ SERVICE_API = os.getenv(
     "ANAI_SERVICE_API_URL", "https://rcbrbeak6c.ap-northeast-1.awsapprunner.com"
 ).rstrip("/")
 SESSION_TTL = 8 * 60 * 60
+# 공통 서비스 API는 어느 Microsoft 계정이든 가입시키므로, 사내 도메인의 계정만 DubNote에 들어오게 한다.
+ALLOWED_EMAIL_DOMAINS = frozenset(
+    domain.strip().lower()
+    for domain in os.getenv("DUBSCRIPT_ALLOWED_EMAIL_DOMAINS", "an-ai.ai").split(",")
+    if domain.strip()
+)
 SECURE = urlsplit(ORIGIN).scheme == "https"
 if not SECURE and urlsplit(ORIGIN).hostname not in ("localhost", "127.0.0.1", "::1"):
     raise ValueError("DUBSCRIPT_PUBLIC_ORIGIN에는 HTTPS 주소가 필요합니다.")
@@ -36,6 +42,15 @@ PUBLIC = {
     "/static/brand/anai_mark.svg",
 }
 router = APIRouter()
+
+
+class ForbiddenAccount(Exception):
+    """회사 계정이 아니라 DubNote를 쓸 수 없는 사용자."""
+
+
+def is_company_account(email):
+    local, separator, domain = str(email or "").strip().lower().rpartition("@")
+    return bool(local and separator and domain in ALLOWED_EMAIL_DOMAINS)
 
 
 def _digest(token):
@@ -94,6 +109,7 @@ def login(request: Request):
         "cancelled": "로그인이 취소됐어요.",
         "expired": "로그인 요청이 만료됐어요. 다시 시작해 주세요.",
         "service": "로그인을 완료하지 못했어요. 잠시 후 다시 시도해 주세요.",
+        "forbidden": "회사 계정으로만 로그인할 수 있어요. 회사 Microsoft 계정으로 다시 시도해 주세요.",
     }.get(request.query_params.get("error"), "")
     page = Path(__file__).with_name("login.html").read_text("utf-8")
     return page.replace("{{origin}}", escape(ORIGIN, quote=True)).replace(
@@ -154,6 +170,8 @@ def callback(request: Request, state: str = "", code: str = ""):
             user = result["data"]
             if result["result"] is not True or not workspace.is_owner(user["id"]):
                 raise ValueError("Invalid account")
+            if not is_company_account(user.get("user_email")):
+                raise ForbiddenAccount
             session = secrets.token_urlsafe(32)
             with database.connect() as db:
                 db.execute(
@@ -171,6 +189,8 @@ def callback(request: Request, state: str = "", code: str = ""):
                 )
             response = RedirectResponse("/", status_code=303)
             _cookie(response, SESSION, session, SESSION_TTL)
+        except ForbiddenAccount:
+            response = RedirectResponse("/login?error=forbidden", status_code=303)
         except (requests.RequestException, ValueError, KeyError, TypeError):
             response = RedirectResponse("/login?error=service", status_code=303)
     response.delete_cookie(FLOW, secure=SECURE, httponly=True)

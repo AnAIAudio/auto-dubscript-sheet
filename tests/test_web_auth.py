@@ -24,6 +24,7 @@ from tests.test_agent import fake_draft
 @pytest.fixture
 def accounts(storage, tmp_path, monkeypatch):
     users = {name: str(uuid4()) for name in ("first", "second")}
+    outsider_id = str(uuid4())
 
     def service(url, *, headers, params=None, **kwargs):
         assert headers["Origin"] == auth.ORIGIN
@@ -38,11 +39,16 @@ def accounts(storage, tmp_path, monkeypatch):
             return SimpleNamespace(status_code=200, json=lambda: params["code"])
         assert endpoint == "auth-check"
         name = headers["Authorization"]
+        email = f"{name}@an-ai.ai" if name in users else f"{name}@example.com"
         return SimpleNamespace(
             status_code=200,
             json=lambda: {
                 "result": True,
-                "data": {"id": users[name], "user_name": name},
+                "data": {
+                    "id": users.get(name, outsider_id),
+                    "user_name": name,
+                    "user_email": email,
+                },
             },
         )
 
@@ -109,6 +115,37 @@ def test_login_gate_callback_and_revocation(accounts):
     with database.connect() as db:
         db.execute("UPDATE dubnote.sessions SET expires=0")
     assert browser.get("/api/jobs/shared/1/files/out.xlsx").status_code == 401
+
+
+def test_login_rejects_accounts_outside_the_company(accounts):
+    browser = client()
+    state = begin(browser)
+    result = browser.get("/microsoft", params={"state": state, "code": "outsider"})
+    assert result.headers["location"] == "/login?error=forbidden"
+    assert auth.SESSION not in browser.cookies
+    assert browser.get("/api/status").status_code == 401
+    with database.connect() as db:
+        assert not db.execute(
+            "SELECT 1 FROM dubnote.sessions WHERE name=%s", ("outsider",)
+        ).fetchone()
+
+
+@pytest.mark.parametrize(
+    ("email", "allowed"),
+    [
+        ("person@an-ai.ai", True),
+        ("Person@AN-AI.AI", True),
+        ("person@example.com", False),
+        ("person@an-ai.ai.example.com", False),
+        ("person@sub.an-ai.ai", False),
+        ("an-ai.ai", False),
+        ("@an-ai.ai", False),
+        ("", False),
+        (None, False),
+    ],
+)
+def test_company_account_domain_check(email, allowed):
+    assert auth.is_company_account(email) is allowed
 
 
 def test_same_show_and_episode_are_private_across_accounts(accounts, monkeypatch):

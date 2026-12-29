@@ -72,6 +72,8 @@ docker compose up -d app
 
 DubNote는 다른 AnAI 서비스와 같은 Microsoft 로그인 API를 사용합니다. 배포 환경에서는 `.env`의 `DUBSCRIPT_PUBLIC_ORIGIN`에 브라우저에서 접속할 HTTPS 주소를 지정하세요. 기본값은 `http://localhost:8790`입니다. 인증에 사용할 AnAI API의 Microsoft Entra 앱 등록에 **Web** 리디렉션 URI `<DUBSCRIPT_PUBLIC_ORIGIN>/microsoft`를 추가하세요. 개발용 AnAI API를 연결하려면 `ANAI_SERVICE_API_URL`을 해당 API 주소로 지정하세요. 기본값은 운영 AnAI API입니다.
 
+AnAI 공통 서비스 API는 어느 Microsoft 계정으로 로그인해도 사용자를 만들기 때문에, DubNote는 `auth-check`가 돌려주는 `user_email`의 도메인을 한 번 더 확인합니다. 기본값은 `an-ai.ai`이고, `.env`의 `DUBSCRIPT_ALLOWED_EMAIL_DOMAINS`에 쉼표로 구분해 바꿀 수 있습니다. 허용 도메인이 아닌 계정은 세션을 만들지 않고 로그인 화면에서 회사 계정 안내를 보여 줍니다.
+
 ```bash
 docker compose up -d --build
 docker compose exec app python -m ct.services.setup
