@@ -250,10 +250,35 @@ class FakeClock:
         self.now += seconds
 
 
-def test_limiter_minute_and_day(tmp_path):
+class MemoryLedger:
+    def __init__(self):
+        self.rows = []
+
+    def entries(self, after):
+        return [row for row in self.rows if row["t"] > after]
+
+    def add(self, entry, keep_after):
+        self.rows = [row for row in self.rows if row["t"] > keep_after] + [entry]
+
+
+def test_database_ledger_is_shared_between_limiters_and_pruned(storage):
+    clock = FakeClock()
+    quiet = dict(clock=clock, sleep=clock.sleep, log=lambda *_: None)
+    first = asr_groq.Limiter(**quiet)
+    first.record(first.wait_for(30))
+    started = clock.now
+    other = asr_groq.DatabaseLedger()  # 다른 서버나 워커가 같은 DB를 읽는다.
+    assert other.entries(started - asr_groq.WINDOW_S) == [{"t": started, "s": 30}]
+    clock.now += asr_groq.WINDOW_S + 1
+    second = asr_groq.Limiter(**quiet)
+    second.record(10)
+    assert other.entries(0) == [{"t": clock.now, "s": 10}]
+
+
+def test_limiter_minute_and_day():
     clock = FakeClock()
     limiter = asr_groq.Limiter(
-        tmp_path / "ledger.json", clock=clock, sleep=clock.sleep, log=lambda *_: None
+        MemoryLedger(), clock=clock, sleep=clock.sleep, log=lambda *_: None
     )
     for _ in range(asr_groq.LIMITS["rpm"]):
         limiter.record(limiter.wait_for(5))
@@ -265,10 +290,10 @@ def test_limiter_minute_and_day(tmp_path):
     assert limiter.wait_for(1) == asr_groq.MIN_BILLED_S
 
 
-def test_limiter_daily_budget_raises(tmp_path):
+def test_limiter_daily_budget_raises():
     clock = FakeClock()
     limiter = asr_groq.Limiter(
-        tmp_path / "ledger.json", clock=clock, sleep=clock.sleep, log=lambda *_: None
+        MemoryLedger(), clock=clock, sleep=clock.sleep, log=lambda *_: None
     )
     for _ in range(4):  # 6,900초씩 네 번의 요청을 하루에 분산하면 시간당 한도 이내다.
         limiter.record(limiter.wait_for(6900))
@@ -325,7 +350,7 @@ def test_run_uses_cache_on_second_pass(tmp_path, video):
     body = {"segments": [{"start": 2.0, "end": 4.0, "text": "안녕"}], "words": []}
     clock = FakeClock()
     limiter = asr_groq.Limiter(
-        tmp_path / "ledger.json", clock=clock, sleep=clock.sleep, log=lambda *_: None
+        MemoryLedger(), clock=clock, sleep=clock.sleep, log=lambda *_: None
     )
     session = FakeSession([FakeResponse(200, body) for _ in chunks])
     first = asr_groq.run(

@@ -107,7 +107,7 @@ def storage(postgres, monkeypatch):
     database.initialize()
     with database.connect() as db:
         db.execute(
-            "TRUNCATE dubnote.shows, dubnote.episodes, dubnote.review_history, dubnote.sessions, dubnote.logins, dubnote.claude_usage"
+            "TRUNCATE dubnote.shows, dubnote.episodes, dubnote.review_history, dubnote.sessions, dubnote.logins, dubnote.claude_usage, dubnote.groq_usage"
         )
     monkeypatch.setenv("DUBSCRIPT_S3_BUCKET", "dubnote-tests")
     monkeypatch.setenv("DUBSCRIPT_S3_REGION", "ap-northeast-1")

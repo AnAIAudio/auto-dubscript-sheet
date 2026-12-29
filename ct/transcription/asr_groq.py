@@ -1,7 +1,7 @@
 """3단계. Groq whisper-large-v3로 무료 요금제 한도를 고려해 한국어를 전사한다.
 
 whisper-large-v3 무료 한도는 분당 20회, 일일 2,000회, 시간당 오디오 7,200초, 일일 28,800초, 파일당 25 MB다. 요청당
-최소 10초를 사용량에 반영한다. 같은 배포의 모든 회차가 한도를 공유하도록 ~/.jwtool/groq_usage.json에 기록한다.
+최소 10초를 사용량에 반영한다. 한도는 API 키 하나를 쓰는 모든 사용자와 서버가 나눠 쓰므로 사용량을 DB(dubnote.groq_usage)에 기록한다.
 """
 
 import re
@@ -12,7 +12,7 @@ from pathlib import Path
 import requests
 
 from ct.core.util import dump, load
-from ct.services import keys
+from ct.services import database, keys
 
 URL = "https://api.groq.com/openai/v1/audio/transcriptions"
 MODEL = "whisper-large-v3"
@@ -24,7 +24,7 @@ LIMITS = {
     "asd": 28000,
 }  # 공시된 한도보다 약간 낮게 설정한다.
 MIN_BILLED_S = 10
-LEDGER = Path.home() / ".jwtool" / "groq_usage.json"
+WINDOW_S = 86400
 HALLUCINATIONS = (
     "시청해 주셔서 감사합니다",
     "자막 제공",
@@ -37,13 +37,31 @@ class QuotaExhausted(RuntimeError):
     """일일 한도를 소진했다. 나중에 다시 실행하면 캐시된 조각을 건너뛴다."""
 
 
+class DatabaseLedger:
+    """사용자와 무관하게 Groq 호출을 DB 한 곳에 쌓는다. 조회 기준 시각보다 오래된 줄은 새 줄을 넣을 때 지운다."""
+
+    def entries(self, after):
+        with database.connect() as db:
+            rows = db.execute(
+                database.read_sql("queries/groq_usage_since.sql"), (after,)
+            ).fetchall()
+        return [{"t": used_at, "s": seconds} for used_at, seconds in rows]
+
+    def add(self, entry, keep_after):
+        with database.connect() as db:
+            db.execute(
+                database.read_sql("queries/groq_usage_add.sql"),
+                (keep_after, entry["t"], entry["s"]),
+            )
+
+
 class Limiter:
-    def __init__(self, ledger=LEDGER, clock=time.time, sleep=time.sleep, log=print):
-        self.ledger, self.clock, self.sleep, self.log = Path(ledger), clock, sleep, log
+    def __init__(self, ledger=None, clock=time.time, sleep=time.sleep, log=print):
+        self.ledger = ledger or DatabaseLedger()
+        self.clock, self.sleep, self.log = clock, sleep, log
 
     def _entries(self):
-        now = self.clock()
-        return [e for e in load(self.ledger, []) if now - e["t"] < 86400]
+        return self.ledger.entries(self.clock() - WINDOW_S)
 
     def wait_for(self, audio_s):
         billed = max(MIN_BILLED_S, audio_s)
@@ -68,9 +86,8 @@ class Limiter:
             self.sleep(pause)
 
     def record(self, billed):
-        entries = self._entries()
-        entries.append({"t": self.clock(), "s": billed})
-        dump(self.ledger, entries)
+        now = self.clock()
+        self.ledger.add({"t": now, "s": billed}, keep_after=now - WINDOW_S)
 
 
 def request(

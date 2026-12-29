@@ -83,7 +83,7 @@ docker compose exec app python -m ct.services.setup
 브라우저에서 **http://localhost:8790** 또는 설정한 사이트 주소를 열고 Microsoft 계정으로 로그인합니다. 사이드바에서 로그인한 계정을 확인하고 로그아웃할 수 있습니다. 세션은 8시간 동안 유효합니다. `/healthz`는 로그인 없이 확인할 수 있습니다. 로그인 후 왼쪽 아래에서 Groq와 Claude의 준비 상태를 확인하세요. Gemini는 선택 사항입니다.
 
 - 로그 확인은 `docker compose logs -f app`, 종료는 `docker compose down`입니다.
-- Compose의 `data` 볼륨에는 파이프라인 작업 사본, 모델과 사용량 장부를 보관합니다. 작업 사본이 없으면 서버는 DB의 객체 키를 이용해 S3에서 복구합니다. 진행 중인 단계는 마지막으로 저장한 입력·결과를 기준으로 다시 실행합니다.
+- Compose의 `data` 볼륨에는 파이프라인 작업 사본, 모델 캐시와 Gemini 사용량 장부를 보관합니다. Groq 사용량 장부는 서버가 여러 대여도 한도를 함께 지키도록 DB(`dubnote.groq_usage`)에 저장합니다. 작업 사본이 없으면 서버는 DB의 객체 키를 이용해 S3에서 복구합니다. 진행 중인 단계는 마지막으로 저장한 입력·결과를 기준으로 다시 실행합니다.
 - CLI에서 사용자 작업을 직접 처리할 때는 `DUBSCRIPT_JOB_OWNER=<사용자 UUID>`로 작업 경로를 지정합니다. 웹 워커를 통해 실행한 처리 결과는 자동으로 DB와 S3에 반영됩니다.
 
 ### 개발 검증
@@ -142,7 +142,7 @@ docker run --rm dubscript-tests
 - 16kHz 모노로 바꾸고 **겹치는 조각**으로 나눠요. 조각 경계에서 말이 잘리지 않게 하려는 거예요.
 
 ### [3] 받아쓰기 · 타임코드 (`ct/transcription/asr_groq.py`, `ct/transcription/timing.py`)
-- Groq Whisper(large-v3)로 한국어를 **단어 시각까지** 받아써요. 무료 한도는 데이터 볼륨의 사용량 장부(`/data/usage/`)로 지켜요.
+- Groq Whisper(large-v3)로 한국어를 **단어 시각까지** 받아써요. 무료 한도는 DB의 Groq 사용량 장부(`dubnote.groq_usage`)로 지켜요. 키 하나를 모든 사용자가 나눠 쓰므로 사용자와 무관하게 한 곳에 쌓고, 24시간이 지난 줄은 새 줄을 넣을 때 지워요.
 - 템플릿 시간이 실제 말소리와 밀려 있으면 **구간별로 어긋남을 찾아 보정**해요.
 
 ### [4] 줄에 대사 붙이기 (`ct/transcription/srt.py`, `ct/transcription/script_ko.py`)
@@ -242,4 +242,4 @@ Claude를 호출할 때마다 입력·캐시 쓰기·캐시 읽기·출력 토�
 | `tests/` | 가짜 작품 카드로 실행하는 테스트 → `docker run --rm dubscript-tests` |
 | `pyproject.toml`, `uv.lock` | Python 버전과 의존성 설정, 설치할 패키지 버전 기록. 이미지를 빌드할 때 uv로 설치해요 |
 | `Dockerfile`, `compose.yaml` | Linux 컨테이너 이미지와 로컬 실행 설정 |
-| `/data` | 작품, 회차, 모델 캐시, 사용량 장부를 보존하는 볼륨 |
+| `/data` | 작품, 회차, 모델 캐시, Gemini 사용량 장부를 보존하는 볼륨 |

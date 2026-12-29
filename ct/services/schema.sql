@@ -74,3 +74,11 @@ CREATE TABLE IF NOT EXISTS dubnote.claude_usage (
 CREATE INDEX IF NOT EXISTS claude_usage_owner_created ON dubnote.claude_usage (
     owner, created_at DESC
 );
+
+CREATE TABLE IF NOT EXISTS dubnote.groq_usage (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    used_at double precision NOT NULL,
+    audio_seconds double precision NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS groq_usage_used_at ON dubnote.groq_usage (used_at);
