@@ -12,7 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from ct.core.util import dump, load
-from ct.services import claude_cli
+from ct.services import claude_cli, models
 from ct.shows import show
 from ct.transcription.srt import read_srt
 from ct.transcription.timecode import format_ms
@@ -22,7 +22,7 @@ PROMPT_VERSION = 6
 BATCH = 80  # 묶음 수를 줄여 스타일 지침과 참고 사항의 반복 전송을 줄인다(기존 묶음 크기 40).
 CONTEXT_BEFORE, CONTEXT_AFTER = 4, 3
 PARALLEL = 3
-MODEL = "sonnet"
+MODEL = models.TRANSLATE
 # 역할 코드 예: MESERO 1, P.D 1, P.D (M), P.D (H) 2. 괄호 속 표기가 번호를 대신할 수 있다.
 ROLE = re.compile(
     rf"[{lang.UPPER}]+(?:[. ][{lang.UPPER}]+)*(?: \d+| \([{lang.UPPER}]+\)(?: \d+)?)"

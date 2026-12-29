@@ -21,7 +21,7 @@ import requests
 
 from ct.core import workspace
 from ct.core.util import dump, load
-from ct.services import claude_cli
+from ct.services import claude_cli, models
 from ct.shows.show import SHOWS
 from ct.translation import lang
 
@@ -29,8 +29,8 @@ MAX_SOURCE_CHARS = 60_000  # 자료 한 건당 한도
 MAX_TOTAL_CHARS = 240_000
 USER_AGENT = "Mozilla/5.0 (compatible; dubbing-sheet-tool/1.0)"
 TEXT_EXT = {".txt", ".md", ".srt", ".csv", ".tsv"}
-MODEL = "opus"  # 작품당 한 번 실행하므로 속도보다 정확도를 우선한다.
-RESEARCH_MODEL = "sonnet"
+MODEL = models.SHOW_DRAFT
+RESEARCH_MODEL = models.SHOW_RESEARCH
 RESEARCH_MAX_TURNS = 40  # 조사·교차 검증 작업별 상한(종전 58~77회). 프롬프트는 도구 호출을 최대 28회로 요청한다.
 RESEARCH_BUDGET = 28  # 검색이 많아 빠르고 출처 처리에 안정적인 Sonnet을 사용한다.
 PROMPT_VERSION = 6  # 초안 작성 프롬프트

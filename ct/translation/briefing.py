@@ -11,12 +11,12 @@ import time
 from pathlib import Path
 
 from ct.core.util import dump, load
-from ct.services import claude_cli
+from ct.services import claude_cli, models
 from ct.shows import show
 from ct.translation import lang
 
 PROMPT_VERSION = 1
-MODEL = "sonnet"
+MODEL = models.BRIEFING
 MAX_NOTES = 12  # 번역 프롬프트에 넣을 브리핑 줄 수
 
 SCHEMA = {

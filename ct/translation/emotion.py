@@ -19,12 +19,12 @@ from pathlib import Path
 
 from ct.core.util import dump, load
 from ct.media import sound_cues
-from ct.services import claude_cli
+from ct.services import claude_cli, models
 from ct.shows import show
 from ct.translation import rules
 
 PROMPT_VERSION = 1
-MODEL = "sonnet"
+MODEL = models.EMOTION
 BATCH = 100
 PARALLEL = 3
 MAX_TAGS = 3

@@ -9,7 +9,7 @@ import shutil
 import subprocess
 import tempfile
 
-from ct.services import keys
+from ct.services import keys, models
 
 TIMEOUT_S = 900
 CREDENTIAL_ENV = ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN")
@@ -127,7 +127,7 @@ def auth_status():
     return True, f"Claude CLI 인증 설정됨 ({status.get('authMethod')})"
 
 
-def ask(prompt, schema, model="sonnet", tools=(), max_turns=None):
+def ask(prompt, schema, model=models.SONNET, tools=(), max_turns=None):
     """프롬프트 하나를 보내 schema에 맞는 JSON 객체와 실행 메타데이터를 반환한다.
     tools에는 조사용 WebSearch와 WebFetch만 허용하며, Claude가 별도 확인 없이 사용할 수 있다.
     """

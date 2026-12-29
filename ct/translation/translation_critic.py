@@ -18,12 +18,12 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from ct.core.util import dump, load
-from ct.services import claude_cli
+from ct.services import claude_cli, models
 from ct.shows import show
 from ct.translation import lang, rules
 
 PROMPT_VERSION = 2
-MODEL = "sonnet"
+MODEL = models.TRANSLATION_CRITIC
 BATCH = 60
 PARALLEL = 3
 VERIFY_BATCH = 30

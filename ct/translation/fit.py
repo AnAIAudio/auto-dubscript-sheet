@@ -17,12 +17,12 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from ct.core.util import dump, load
-from ct.services import claude_cli
+from ct.services import claude_cli, models
 from ct.shows import show
 from ct.translation import lang, rules
 
 PROMPT_VERSION = 1
-MODEL = "sonnet"
+MODEL = models.FIT
 BATCH = 50
 PARALLEL = 3
 MAX_CUT = 0.45  # 45% 넘게 줄여야 하는 대사는 내용 손실 우려가 있어 사람에게 맡긴다.
