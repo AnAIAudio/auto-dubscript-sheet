@@ -2,6 +2,8 @@
 
 import json
 
+import pytest
+
 from ct.services import claude_cli
 from ct.shows import agent
 from ct.translation import translate
@@ -95,3 +97,54 @@ def test_cli_passes_max_turns(monkeypatch):
     )
     claude_cli.ask("x", {}, tools=("WebSearch",), max_turns=40)
     assert calls["args"][calls["args"].index("--max-turns") + 1] == "40"
+
+
+def run_cli_failure(monkeypatch, payload):
+    class Failed:
+        returncode, stderr = 0, b""
+        stdout = json.dumps({"is_error": True, **payload}).encode()
+
+    monkeypatch.setattr(claude_cli.keys, "get", lambda name: "test-credential")
+    monkeypatch.setattr(claude_cli, "executable", lambda: "claude")
+    monkeypatch.setattr(claude_cli.subprocess, "run", lambda args, **kw: Failed())
+    claude_cli.ask("x", {})
+
+
+@pytest.mark.parametrize(
+    ("payload", "expected"),
+    [
+        (
+            {"api_error_status": 401, "api_error_type": "authentication_error"},
+            claude_cli.ClaudeAuthError,
+        ),
+        ({"api_error_status": 403}, claude_cli.ClaudeAuthError),
+        (
+            {"api_error_status": 429, "api_error_type": "rate_limit_error"},
+            claude_cli.ClaudeLimitError,
+        ),
+        (
+            {"result": "You've hit your usage limit · resets 3pm (Asia/Seoul)"},
+            claude_cli.ClaudeLimitError,
+        ),
+        (
+            {"result": "Your credit balance is too low to access the API."},
+            claude_cli.ClaudeLimitError,
+        ),
+        ({"api_error_status": 529, "result": "Overloaded"}, RuntimeError),
+        ({"result": "unexpected"}, RuntimeError),
+    ],
+)
+def test_ask_separates_limit_and_auth_failures(monkeypatch, payload, expected):
+    with pytest.raises(RuntimeError) as error:
+        run_cli_failure(monkeypatch, payload)
+    assert type(error.value) is expected
+
+
+def test_stopping_failures_describe_the_next_step():
+    limit = claude_cli.ClaudeLimitError(
+        "Claude 호출 실패 (exit 1): You've hit your usage limit · resets 3pm (Asia/Seoul)"
+    )
+    assert claude_cli.limit_resets(str(limit)) == "3pm (Asia/Seoul)"
+    assert "3pm (Asia/Seoul)에 풀려요" in claude_cli.describe_stop(limit)
+    assert "다시 돌리기" in claude_cli.describe_stop(claude_cli.ClaudeLimitError("x"))
+    assert "인증이 거부" in claude_cli.describe_stop(claude_cli.ClaudeAuthError("x"))

@@ -4,6 +4,7 @@
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -12,6 +13,54 @@ from ct.services import keys
 
 TIMEOUT_S = 900
 CREDENTIAL_ENV = ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN")
+LIMIT_TEXT = re.compile(r"hit your .*?limit|credit balance is too low", re.IGNORECASE)
+LIMIT_RESETS = re.compile(r"hit your .*?limit.*?resets ([^)\n]*\))")
+
+
+class ClaudeLimitError(RuntimeError):
+    """사용 한도, 요금 한도, 크레딧 소진. 같은 요청을 바로 다시 보내도 실패하므로 처리를 멈춰야 한다."""
+
+
+class ClaudeAuthError(RuntimeError):
+    """API 키나 토큰이 거부됐다. 키를 고치기 전에는 어떤 요청도 성공하지 않는다."""
+
+
+STOPPING_ERRORS = (ClaudeLimitError, ClaudeAuthError)
+
+
+def limit_resets(message):
+    found = LIMIT_RESETS.search(message)
+    return found[1] if found else None
+
+
+def describe_stop(error):
+    if isinstance(error, ClaudeLimitError):
+        resets = limit_resets(str(error))
+        return (
+            "✗ Claude 사용량 한도에 걸렸어요. "
+            + (f"{resets}에 풀려요. " if resets else "")
+            + "끝난 단계는 저장돼 있으니, 한도가 풀린 뒤 '다시 돌리기'를 누르면 이어서 해요."
+        )
+    return (
+        "✗ Claude 인증이 거부됐어요. 관리자가 AWS 시크릿의 API 키를 확인한 뒤 "
+        "'다시 돌리기'를 누르면 끝난 단계는 건너뛰고 이어서 해요."
+    )
+
+
+def failure_class(parsed, detail):
+    """CLI가 돌려준 오류 정보로 중단해야 하는 실패(한도, 인증)와 일반 실패를 구분한다."""
+    if parsed.get("api_error_status") in (401, 403) or parsed.get("api_error_type") in (
+        "authentication_error",
+        "permission_error",
+    ):
+        return ClaudeAuthError
+    if (
+        parsed.get("api_error_status") == 429
+        or parsed.get("api_error_type") == "rate_limit_error"
+        or LIMIT_TEXT.search(detail)
+    ):
+        return ClaudeLimitError
+    return RuntimeError
 
 
 def executable():
@@ -141,7 +190,7 @@ def ask(prompt, schema, model="sonnet", tools=(), max_turns=None):
             or stdout
         )
         detail = redact_credentials(detail, env)
-        raise RuntimeError(
+        raise failure_class(parsed, detail)(
             f"Claude 호출 실패 (exit {result.returncode}): {str(detail)[-500:]}"
         )
     meta = {

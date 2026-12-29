@@ -9,7 +9,6 @@ import argparse
 import fcntl
 import hashlib
 import json
-import re
 import sys
 import threading
 import time
@@ -20,6 +19,7 @@ from ct.core.util import dump, load
 from ct.media import audio, captions, sound_cues
 from ct.pipeline import inputs
 from ct.review import review_list
+from ct.services import claude_cli
 from ct.shows import show
 from ct.speakers import crosscheck_gemini, enroll, speaker, speaker_critic
 from ct.transcription import (
@@ -445,15 +445,11 @@ def main(argv=None):
             episode_notes=notes,
             english=english,
         )
+    except claude_cli.STOPPING_ERRORS as error:
+        print(claude_cli.describe_stop(error))
+        return 6
     except RuntimeError as error:
-        limit = re.search(r"hit your .*?limit.*?resets ([^)]*\))", str(error))
-        print(
-            "✗ Claude 사용량 한도에 걸렸어요. "
-            + (f"{limit[1]}에 풀려요. " if limit else "")
-            + "끝난 번역 묶음은 저장돼 있으니, 그 뒤 '다시 돌리기'를 누르면 이어서 해요."
-            if limit
-            else f"✗ 번역 실패: {error}"
-        )
+        print(f"✗ 번역 실패: {error}")
         return 6
     print(
         f"  {tsum['rows']}행 · 묶음 {tsum['batches']}개 (새로 호출 {tsum['called']}) · 화자 {tsum['speakers']}"
@@ -498,6 +494,9 @@ def main(argv=None):
             print(
                 f"  의심 {critic_report['found']}줄 → 검증 통과 {len(critic_report['doubts'])}줄 (화자는 안 바꿈)"
             )
+        except claude_cli.STOPPING_ERRORS as error:
+            print(claude_cli.describe_stop(error))
+            return 6
         except RuntimeError as error:
             print(f"  ! 화자 비평 건너뜀: {str(error)[:200]}")
         step("critic")
@@ -508,6 +507,9 @@ def main(argv=None):
         )
         try:
             final, tcritic_report = translation_critic.run(job, final, lines, notes)
+        except claude_cli.STOPPING_ERRORS as error:
+            print(claude_cli.describe_stop(error))
+            return 6
         except RuntimeError as error:
             print(f"  ! 번역 비평 건너뜀: {str(error)[:200]}")
         step("tcritic")
@@ -516,6 +518,9 @@ def main(argv=None):
         print("[8-5] 길이 맞춤 (시간보다 긴 줄 줄이기 → 뜻 검증 → 글자 수 확인)")
         try:
             final, _ = fit.run(job, final, lines)
+        except claude_cli.STOPPING_ERRORS as error:
+            print(claude_cli.describe_stop(error))
+            return 6
         except RuntimeError as error:
             print(f"  ! 길이 맞춤 건너뜀: {str(error)[:200]}")
         step("fit")
@@ -530,6 +535,9 @@ def main(argv=None):
             print(f"  소리 단서 {sound_cues.summary(cues)}")
         try:
             final, _ = emotion.run(job, final, cues, notes)
+        except claude_cli.STOPPING_ERRORS as error:
+            print(claude_cli.describe_stop(error))
+            return 6
         except RuntimeError as error:
             print(f"  ! 감정 태그 건너뜀: {str(error)[:200]}")
         step("emotion")
