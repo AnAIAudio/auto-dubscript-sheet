@@ -1,4 +1,4 @@
-"""사용자의 구독 인증으로 Claude Code CLI를 격리 실행한다. 조사할 때만 웹 검색·읽기를 허용하고 MCP, 설정 파일, 세션 파일은 사용하지
+"""회사 API 키(없으면 구독 토큰)로 Claude Code CLI를 격리 실행한다. 조사할 때만 웹 검색·읽기를 허용하고 MCP, 설정 파일, 세션 파일은 사용하지
 않는다. 기존 앱의 review.invoke와 claude_options를 바탕으로 했다.
 """
 
@@ -11,6 +11,7 @@ import tempfile
 from ct.services import keys
 
 TIMEOUT_S = 900
+CREDENTIAL_ENV = ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN")
 
 
 def executable():
@@ -21,10 +22,18 @@ def executable():
 
 
 def auth_environment():
-    token = keys.get("claude")
-    if not token:
-        raise keys.SecretError("AWS 시크릿에 CLAUDE_CODE_OAUTH_TOKEN이 없습니다.")
-    # 구독 토큰은 Claude CLI 프로세스에만 전달한다.
+    # 회사 API 키가 있으면 그것으로 호출하고, 없을 때만 기존 구독 토큰으로 이어서 쓴다.
+    api_key = keys.get("anthropic")
+    credential = (
+        ("ANTHROPIC_API_KEY", api_key)
+        if api_key
+        else ("CLAUDE_CODE_OAUTH_TOKEN", keys.get("claude"))
+    )
+    if not credential[1]:
+        raise keys.SecretError(
+            f"AWS 시크릿에 {keys.FIELDS['anthropic']} 또는 {keys.FIELDS['claude']}이 없습니다."
+        )
+    # 인증 값은 Claude CLI 프로세스에만 전달한다.
     env = {
         k: os.environ[k]
         for k in (
@@ -40,8 +49,15 @@ def auth_environment():
         )
         if k in os.environ
     }
-    env["CLAUDE_CODE_OAUTH_TOKEN"] = token
+    env[credential[0]] = credential[1]
     return env
+
+
+def redact_credentials(text, env):
+    for name in CREDENTIAL_ENV:
+        if env.get(name):
+            text = text.replace(env[name], "[redacted]")
+    return text
 
 
 def auth_status():
@@ -53,12 +69,13 @@ def auth_status():
         timeout=15,
     )
     try:
-        ok = (
-            result.returncode == 0 and json.loads(result.stdout).get("loggedIn") is True
-        )
+        status = json.loads(result.stdout)
+        ok = result.returncode == 0 and status.get("loggedIn") is True
     except (ValueError, AttributeError):
-        ok = False
-    return ok, "Claude CLI 인증 설정됨" if ok else "Claude CLI 인증을 확인하세요."
+        status, ok = {}, False
+    if not ok:
+        return False, "Claude CLI 인증을 확인하세요."
+    return True, f"Claude CLI 인증 설정됨 ({status.get('authMethod')})"
 
 
 def ask(prompt, schema, model="sonnet", tools=(), max_turns=None):
@@ -123,7 +140,7 @@ def ask(prompt, schema, model="sonnet", tools=(), max_turns=None):
             or result.stderr.decode("utf-8", errors="replace")
             or stdout
         )
-        detail = detail.replace(env["CLAUDE_CODE_OAUTH_TOKEN"], "[redacted]")
+        detail = redact_credentials(detail, env)
         raise RuntimeError(
             f"Claude 호출 실패 (exit {result.returncode}): {str(detail)[-500:]}"
         )

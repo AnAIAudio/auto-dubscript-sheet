@@ -56,6 +56,41 @@ def test_rotated_credentials_only_reach_their_consumer(secrets, monkeypatch):
     assert keys.get("claude") == "test-next"
 
 
+def test_company_api_key_replaces_subscription_token(secrets):
+    secrets.add_response(
+        "get_secret_value",
+        {
+            "SecretString": json.dumps(
+                {
+                    "ANTHROPIC_API_KEY": "test-company",
+                    "CLAUDE_CODE_OAUTH_TOKEN": "test-personal",
+                }
+            )
+        },
+        {"SecretId": "testing/shared"},
+    )
+    env = claude_cli.auth_environment()
+    assert env["ANTHROPIC_API_KEY"] == "test-company"
+    assert "CLAUDE_CODE_OAUTH_TOKEN" not in env
+    assert claude_cli.redact_credentials("key test-company", env) == "key [redacted]"
+
+
+def test_ai_keys_come_from_the_dedicated_secret(secrets, monkeypatch):
+    monkeypatch.setenv("DUBSCRIPT_AI_SECRET_ID", "testing/ai")
+    secrets.add_response(
+        "get_secret_value",
+        {"SecretString": json.dumps({"ANTHROPIC_API_KEY": "test-company"})},
+        {"SecretId": "testing/ai"},
+    )
+    assert keys.get("anthropic") == "test-company"
+
+
+def test_missing_ai_credentials_name_both_fields(secrets):
+    secrets.add_response("get_secret_value", {"SecretString": "{}"})
+    with pytest.raises(keys.SecretError, match="ANTHROPIC_API_KEY.*CLAUDE_CODE"):
+        claude_cli.auth_environment()
+
+
 def test_secret_errors_do_not_disclose_values(secrets):
     secrets.add_client_error(
         "get_secret_value",
@@ -111,9 +146,7 @@ def test_tesseract_converts_words_to_bottom_left_line_box(monkeypatch, tmp_path)
     ("environment", "expected"),
     [("development", "dev/rds/anai-dev"), ("production", "production/rds/anai-wave")],
 )
-def test_db_and_ai_read_the_same_environment_secret(
-    monkeypatch, environment, expected
-):
+def test_db_and_ai_read_the_same_environment_secret(monkeypatch, environment, expected):
     from ct.services import database
 
     seen = []

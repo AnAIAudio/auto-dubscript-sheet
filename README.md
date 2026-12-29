@@ -20,10 +20,11 @@ DB 접속 정보와 AI 서비스 키는 도쿄 리전(`ap-northeast-1`)의 기�
 |---|---|
 | `host`, `username`, `password` | 필수. PostgreSQL 호스트, 계정, 비밀번호 |
 | `GROQ_API_KEY` | 필수. Groq 받아쓰기 키 |
-| `CLAUDE_CODE_OAUTH_TOKEN` | 필수. CLI의 `claude setup-token`으로 발급한 해당 사용자의 구독 토큰 |
+| `ANTHROPIC_API_KEY` | 권장. 회사 명의 Anthropic API 키. 있으면 Claude CLI가 이 키로 호출하고 API 요금으로 과금됩니다. |
+| `CLAUDE_CODE_OAUTH_TOKEN` | `ANTHROPIC_API_KEY`가 없을 때만 쓰는 구독 토큰. CLI의 `claude setup-token`으로 발급합니다. 둘 중 하나는 필수입니다. |
 | `gemini_key` 또는 `GEMINI_API_KEY` | 선택. Gemini 화자 교차 확인용 키. 두 값이 모두 있으면 `GEMINI_API_KEY`를 사용합니다. |
 
-시크릿 이름이나 리전을 변경하려면 프로젝트 루트의 `.env`에 `DUBSCRIPT_DB_SECRET_ID`, `DUBSCRIPT_DB_SECRET_REGION`을 설정합니다. 두 설정은 DB와 AI 서비스에 함께 적용됩니다.
+시크릿 이름이나 리전을 변경하려면 프로젝트 루트의 `.env`에 `DUBSCRIPT_DB_SECRET_ID`, `DUBSCRIPT_DB_SECRET_REGION`을 설정합니다. AI 서비스 키를 DB 접속 정보와 분리하려면 `DUBSCRIPT_AI_SECRET_ID`에 전용 시크릿 이름을 지정합니다. 지정하지 않으면 DB 시크릿에서 함께 읽고, 리전은 두 시크릿이 같은 `DUBSCRIPT_DB_SECRET_REGION`을 씁니다.
 
 앱은 AWS SDK로 현재 시크릿을 읽습니다. 실행 주체에 해당 ARN의 `secretsmanager:GetSecretValue`를 부여하세요. 고객 관리형 KMS 키로 암호화한 경우에는 그 키의 `kms:Decrypt`도 필요합니다. 값은 프로세스 메모리에 5분간 캐시합니다. 토큰을 교체하면 이후 요청에서 새 값을 가져옵니다.
 
@@ -198,14 +199,14 @@ docker run --rm dubscript-tests
 - **AI가 고친 건 다른 호출로 검증하고, 사람이 볼 수 있게 표시해요.** 원래 문장도 같이 남겨요.
 - **납품 양식은 절대 바꾸지 않아요.** 채운 뒤 다시 읽어서 확인해요.
 - **작품끼리 섞이지 않아요.** 카드, 규칙, 목소리가 작품마다 따로 있어요.
-- **사용량 절약:** 캐시, 묶음 처리, 필요한 줄만 보내기를 써요. Claude는 구독으로만 써요.
+- **사용량 절약:** 캐시, 묶음 처리, 필요한 줄만 보내기를 써요. Claude는 회사 API 키(없으면 구독 토큰)로 써요.
 - 기술과 결정 이유는 툴 화면의 **⚙ 설계 노트**(`ct/ui/design_notes.json`)에 하나씩 정리돼 있어요.
 
 ---
 
 ## 5. 데이터와 보안
 - 영상·자료는 Docker Compose의 `data` 볼륨에 저장합니다. Groq는 받아쓰기용 오디오, Claude는 대사·조사 자료, 선택한 경우 Gemini는 장면 오디오를 받습니다.
-- Groq·Gemini 키와 Claude 구독 토큰은 AWS Secrets Manager에서 런타임에 읽습니다.
+- Groq·Gemini 키와 Claude API 키(또는 구독 토큰)는 AWS Secrets Manager에서 런타임에 읽습니다.
 - `shows/`, `jobs/`, 영상, 시트는 **저장소에 올리지 않아요** (`.gitignore`). 회사 영상은 공개 도구에 올리지 마세요.
 - 대사 전체를 OpenAI/Codex로 보내려면 회사 승인이 필요해요.
 

@@ -13,6 +13,7 @@ FIELDS = {
     "groq": "GROQ_API_KEY",
     "gemini": "GEMINI_API_KEY",
     "claude": "CLAUDE_CODE_OAUTH_TOKEN",
+    "anthropic": "ANTHROPIC_API_KEY",
 }
 _lock = threading.Lock()
 _values = {}
@@ -27,12 +28,25 @@ def production():
     return os.getenv("RUN_ENV") == "production"
 
 
+def database_secret_id():
+    return os.getenv("DUBSCRIPT_DB_SECRET_ID") or (
+        "production/rds/anai-wave" if production() else "dev/rds/anai-dev"
+    )
+
+
+def ai_secret_id():
+    """AI 서비스 키 전용 시크릿. 지정하지 않으면 DB 시크릿에서 함께 읽는다."""
+    return os.getenv("DUBSCRIPT_AI_SECRET_ID") or database_secret_id()
+
+
 def get(name):
     global _values, _expires
     field = FIELDS[name]
     with _lock:
         if time.monotonic() >= _expires:
-            _values = read_fields((*FIELDS.values(), "gemini_key"))
+            _values = read_fields(
+                (*FIELDS.values(), "gemini_key"), secret_id=ai_secret_id()
+            )
             _expires = time.monotonic() + 300
         value = _values[field].strip()
         if name == "gemini" and not value:
@@ -40,10 +54,8 @@ def get(name):
         return value or None
 
 
-def read_fields(fields):
-    secret_id = os.getenv("DUBSCRIPT_DB_SECRET_ID") or (
-        "production/rds/anai-wave" if production() else "dev/rds/anai-dev"
-    )
+def read_fields(fields, secret_id=None):
+    secret_id = secret_id or database_secret_id()
     try:
         client = boto3.client(
             "secretsmanager",

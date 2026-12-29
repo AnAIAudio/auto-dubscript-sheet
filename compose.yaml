@@ -7,6 +7,7 @@ services:
     environment:
       RUN_ENV: ${RUN_ENV:-development}
       DUBSCRIPT_DB_SECRET_ID:
+      DUBSCRIPT_AI_SECRET_ID:
       DUBSCRIPT_DB_SECRET_REGION: ${DUBSCRIPT_DB_SECRET_REGION:-ap-northeast-1}
       DUBSCRIPT_S3_BUCKET:
       DUBSCRIPT_S3_REGION: ${DUBSCRIPT_S3_REGION:-ap-northeast-1}
