@@ -15,6 +15,7 @@ import hashlib
 import re
 import time
 import zipfile
+from contextvars import copy_context
 from pathlib import Path
 
 import requests
@@ -384,8 +385,16 @@ def cross_check(findings, title, agent, ask, log=print):
         return answer.get("checks", [])
 
     with ThreadPoolExecutor(len(batches)) as pool:
+        contexts = [copy_context() for _ in batches]
         answers = [
-            c for got in pool.map(one, range(len(batches)), batches) for c in got
+            c
+            for got in pool.map(
+                lambda context, k, batch: context.run(one, k, batch),
+                contexts,
+                range(len(batches)),
+                batches,
+            )
+            for c in got
         ]
     for c in answers:
         f = by_id.get(c["id"])
@@ -469,6 +478,7 @@ def research(
     with ThreadPoolExecutor(len(WORKERS)) as pool:
         futures = {
             name: pool.submit(
+                copy_context().run,  # 사용량 기록이 호출한 사용자와 단계를 알 수 있게 문맥을 넘긴다.
                 _cached_ask,
                 agent,
                 name,

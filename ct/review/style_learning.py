@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 
 from ct.core.util import dump, load
-from ct.services import claude_cli
+from ct.services import claude_cli, claude_usage
 from ct.shows import show
 from ct.translation import lang
 
@@ -91,7 +91,8 @@ def suggest(job, ask=claude_cli.ask):
     cached = load(path)
     if cached and cached.get("key") == key:
         return cached
-    answer, _ = ask(prompt, SCHEMA)
+    with claude_usage.stage("style_learning"):
+        answer, _ = ask(prompt, SCHEMA)
     result = {
         "status": "ok",
         "key": key,

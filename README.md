@@ -206,11 +206,19 @@ docker run --rm dubscript-tests
 
 ---
 
+---
+
 ## 5. 데이터와 보안
 - 영상·자료는 Docker Compose의 `data` 볼륨에 저장합니다. Groq는 받아쓰기용 오디오, Claude는 대사·조사 자료, 선택한 경우 Gemini는 장면 오디오를 받습니다.
 - Groq·Gemini 키와 Claude API 키(또는 구독 토큰)는 AWS Secrets Manager에서 런타임에 읽습니다.
 - `shows/`, `jobs/`, 영상, 시트는 **저장소에 올리지 않아요** (`.gitignore`). 회사 영상은 공개 도구에 올리지 마세요.
 - 대사 전체를 OpenAI/Codex로 보내려면 회사 승인이 필요해요.
+
+### Claude 사용량 기록
+
+Claude를 호출할 때마다 입력·캐시 쓰기·캐시 읽기·출력 토큰, CLI가 계산한 금액, 소요 시간, 성공 여부를 `dubnote.claude_usage`에 한 줄로 저장해요. 회차 처리는 단계(`briefing`, `translate`, `critic`, `tcritic`, `fit`, `emotion`, `fix`)를, 작품 조사와 말투 제안은 `show_agent`, `style_learning`을 표시해요. 프롬프트와 대사 내용은 저장하지 않아요. 저장에 실패해도 회차 처리는 멈추지 않고 로그에 경고만 남겨요.
+
+로그인한 사용자 본인의 사용량은 `GET /api/usage`로 볼 수 있어요. `show`, `ep` 쿼리로 작품과 회차를 좁히면 작품·회차·단계·모델별 호출 수, 토큰, 금액과 합계가 `{ items, total }`로 와요. 금액은 CLI가 계산한 값이라 API 키로 호출하면 API 정가 기준이에요.
 
 ---
 

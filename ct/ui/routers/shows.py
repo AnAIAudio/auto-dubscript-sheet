@@ -8,7 +8,7 @@ from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 
 from ct.core import workspace
 from ct.core.util import dump, load
-from ct.services import catalog, database
+from ct.services import catalog, claude_usage, database
 from ct.shows import agent, show
 from ct.translation import lang
 from ct.ui.job_files import (
@@ -32,12 +32,13 @@ def _draft_in_background(slug):
 
     def draft():
         try:
-            agent.draft(
-                slug,
-                status.get("title", slug),
-                status.get("kind", ""),
-                log=lambda m: None,
-            )
+            with claude_usage.stage("show_agent", slug):
+                agent.draft(
+                    slug,
+                    status.get("title", slug),
+                    status.get("kind", ""),
+                    log=lambda m: None,
+                )
             dump(
                 folder / "status.json",
                 {**status, "status": "ready", "error": None, "finished": time.time()},

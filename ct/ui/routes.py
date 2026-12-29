@@ -15,7 +15,7 @@ from ct.core.container_runtime import prepare_data
 from ct.services import database
 from ct.ui import auth
 from ct.ui.job_queue import start_worker
-from ct.ui.routers import codex, jobs, learning, review, shows, system
+from ct.ui.routers import codex, jobs, learning, review, shows, system, usage
 
 
 @asynccontextmanager
@@ -47,3 +47,4 @@ app.include_router(review.router)
 app.include_router(codex.router)
 app.include_router(learning.router)
 app.include_router(shows.router)
+app.include_router(usage.router)

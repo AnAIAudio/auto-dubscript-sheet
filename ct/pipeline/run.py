@@ -19,7 +19,7 @@ from ct.core.util import dump, load
 from ct.media import audio, captions, sound_cues
 from ct.pipeline import inputs
 from ct.review import review_list
-from ct.services import claude_cli
+from ct.services import claude_cli, claude_usage
 from ct.shows import show
 from ct.speakers import crosscheck_gemini, enroll, speaker, speaker_critic
 from ct.transcription import (
@@ -98,6 +98,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
 
     show.use(args.show, process=True)
+    claude_usage.begin_episode(args.show, args.ep)
     job = show.current().job(args.ep)
     job.mkdir(parents=True, exist_ok=True)
     # 회차별로 한 번만 실행한다. 서버 재시작 전에 시작한 작업과 새 작업이 겹치지 않게 한다.
@@ -161,6 +162,7 @@ def main(argv=None):
     briefing_result = {}
 
     def run_briefing():
+        claude_usage.set_stage("briefing")
         try:
             briefing_result["value"] = briefing.brief(job, args.ep, log=lambda m: None)
         except (
@@ -435,6 +437,7 @@ def main(argv=None):
         )
 
     print("[7] 번역 + 화자 최종 판단 (Claude)")
+    claude_usage.set_stage("translate")
     try:
         final, tsum = translate.translate(
             job,
@@ -489,6 +492,7 @@ def main(argv=None):
 
     if args.critic:
         print("[8-2] 화자 비평 (대화 흐름으로 의심 줄 찾기 → 검증 → 확인 목록 1순위)")
+        claude_usage.set_stage("critic")
         try:
             final, critic_report = speaker_critic.run(job, final, notes)
             print(
@@ -505,6 +509,7 @@ def main(argv=None):
         print(
             "[8-3] 번역 비평 (뜻·숫자·부정·주어·이름·존댓말 오류 → 검증 → 고침, 고친 줄은 1순위 확인)"
         )
+        claude_usage.set_stage("tcritic")
         try:
             final, tcritic_report = translation_critic.run(job, final, lines, notes)
         except claude_cli.STOPPING_ERRORS as error:
@@ -516,6 +521,7 @@ def main(argv=None):
 
     if not args.no_fit:
         print("[8-5] 길이 맞춤 (시간보다 긴 줄 줄이기 → 뜻 검증 → 글자 수 확인)")
+        claude_usage.set_stage("fit")
         try:
             final, _ = fit.run(job, final, lines)
         except claude_cli.STOPPING_ERRORS as error:
@@ -527,6 +533,7 @@ def main(argv=None):
 
     if sound_thread:
         print("[8-4] 감정 태그 (문맥 + 소리 단서 → 대사 앞 [happy][shout])")
+        claude_usage.set_stage("emotion")
         sound_thread.join()
         cues = sound_result.get("cues") or {}
         if "error" in sound_result:
@@ -545,6 +552,7 @@ def main(argv=None):
     print("[9] 규칙 검수")
     issues, rsum = rules.check(final, lines)
     if rsum["errors"]:
+        claude_usage.set_stage("fix")
         final, _ = translate.fix(job, final, issues)
         issues, rsum = rules.check(final, lines)
     dump(job / "rules_report.json", {"summary": rsum, "issues": issues})

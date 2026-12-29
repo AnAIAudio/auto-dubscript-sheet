@@ -52,3 +52,25 @@ CREATE TABLE IF NOT EXISTS dubnote.review_history (
     created_at timestamptz NOT NULL DEFAULT now(),
     FOREIGN KEY (owner, slug, ep) REFERENCES dubnote.episodes
 );
+
+CREATE TABLE IF NOT EXISTS dubnote.claude_usage (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    owner uuid NOT NULL,
+    slug text,
+    ep integer,
+    step text NOT NULL,
+    model text NOT NULL,
+    input_tokens integer NOT NULL,
+    cache_write_tokens integer NOT NULL,
+    cache_read_tokens integer NOT NULL,
+    output_tokens integer NOT NULL,
+    cost_usd numeric(12, 6),
+    turns integer,
+    duration_ms integer,
+    succeeded boolean NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS claude_usage_owner_created ON dubnote.claude_usage (
+    owner, created_at DESC
+);

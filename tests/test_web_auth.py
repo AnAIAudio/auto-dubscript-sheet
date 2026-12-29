@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 from ct.core import workspace
 from ct.core.util import dump
 from ct.review import codex_review
-from ct.services import assets, catalog, database, migrate_storage
+from ct.services import assets, catalog, claude_usage, database, migrate_storage
 from ct.shows import agent, show
 from ct.ui import auth, job_queue
 from ct.ui.routers import codex, shows, system
@@ -391,3 +391,23 @@ def test_worker_resumes_persisted_job(accounts, monkeypatch):
         stop.set()
         thread.join(10)
     assert seen == [accounts["first"]] and not thread.is_alive()
+
+
+def test_usage_summary_only_shows_the_signed_in_account(accounts):
+    browsers = {name: client() for name in accounts}
+    for name, browser in browsers.items():
+        sign_in(browser, name)
+    for name, user in accounts.items():
+        with workspace.for_owner(user), claude_usage.stage("translate", "shared"):
+            claude_usage.record(
+                model="claude-sonnet-5-5",
+                parsed={"usage": {"output_tokens": 10 if name == "first" else 20}},
+                succeeded=True,
+            )
+    assert browsers["first"].get("/api/usage").json()["total"]["output_tokens"] == 10
+    assert browsers["second"].get("/api/usage").json()["total"]["output_tokens"] == 20
+    assert (
+        browsers["first"].get("/api/usage", params={"show": "none"}).json()["items"]
+        == []
+    )
+    assert client().get("/api/usage").status_code == 401

@@ -9,7 +9,7 @@ import shutil
 import subprocess
 import tempfile
 
-from ct.services import keys, models
+from ct.services import claude_usage, keys, models
 
 TIMEOUT_S = 900
 CREDENTIAL_ENV = ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN")
@@ -175,11 +175,13 @@ def ask(prompt, schema, model=models.SONNET, tools=(), max_turns=None):
         parsed = json.loads(stdout)
     except ValueError:
         parsed = {}
-    if (
+    failed = bool(
         result.returncode
         or parsed.get("is_error")
         or not isinstance(parsed.get("structured_output"), dict)
-    ):
+    )
+    claude_usage.record(model=model, parsed=parsed, succeeded=not failed)
+    if failed:
         if parsed.get("subtype") == "error_max_turns":
             raise RuntimeError(
                 f"Claude 호출 실패: 오가는 횟수 상한({max_turns}번)에 걸렸어요."
