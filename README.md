@@ -86,6 +86,21 @@ docker compose exec app python -m ct.services.setup
 - Compose의 `data` 볼륨에는 파이프라인 작업 사본, 모델 캐시와 Gemini 사용량 장부를 보관합니다. Groq 사용량 장부는 서버가 여러 대여도 한도를 함께 지키도록 DB(`dubnote.groq_usage`)에 저장합니다. 작업 사본이 없으면 서버는 DB의 객체 키를 이용해 S3에서 복구합니다. 진행 중인 단계는 마지막으로 저장한 입력·결과를 기준으로 다시 실행합니다.
 - CLI에서 사용자 작업을 직접 처리할 때는 `DUBSCRIPT_JOB_OWNER=<사용자 UUID>`로 작업 경로를 지정합니다. 웹 워커를 통해 실행한 처리 결과는 자동으로 DB와 S3에 반영됩니다.
 
+### 사내 서버 배포 체크리스트
+
+로컬 실행(`localhost`)과 달리 여러 사람이 접속하는 서버에는 아래가 필요해요. 모두 이 저장소 밖에서 준비하는 항목이에요.
+
+| 항목 | 내용 |
+|---|---|
+| 접속 주소 | HTTPS 주소를 `DUBSCRIPT_PUBLIC_ORIGIN`에 지정합니다. `localhost`가 아닌데 HTTPS가 아니면 앱이 시작되지 않습니다. `compose.yaml`은 `127.0.0.1:8790`에만 열려 있으므로 TLS를 끝내는 리버스 프록시나 로드밸런서가 그 포트로 전달해야 합니다. |
+| 로그인 | Microsoft Entra 앱 등록에 **Web** 리디렉션 URI `<DUBSCRIPT_PUBLIC_ORIGIN>/microsoft`를 추가합니다. 회사 도메인 외 계정은 `DUBSCRIPT_ALLOWED_EMAIL_DOMAINS`로 막습니다. |
+| AWS 권한 | 임시 자격 증명 환경변수 대신 실행 주체(IAM 역할)에 Secrets Manager 조회, S3 `shows/*`·`jobs/*` 읽기·쓰기 권한을 줍니다. 컨테이너에서 RDS 호스트에 접속할 수 있어야 합니다. |
+| 시크릿 | Groq 키와 Claude 키(`ANTHROPIC_API_KEY`)를 넣습니다. DB 접속 정보와 분리하려면 전용 시크릿을 만들고 `DUBSCRIPT_AI_SECRET_ID`로 지정합니다. |
+| S3 버킷 | 개발 `anai-dubnote-assets-dev`, 운영 `anai-dubnote-assets-prod`(또는 `DUBSCRIPT_S3_BUCKET`)를 미리 만들고 퍼블릭 액세스를 차단합니다. |
+| 저장 볼륨 | `data` 볼륨은 유지합니다. 작업 사본이 없어져도 S3에서 복구하지만, 진행 중이던 단계는 마지막 저장 지점부터 다시 실행합니다. |
+| 처리 용량 | 작업 워커는 DB 잠금으로 전체에서 하나만 돌아서, 서버를 여러 대 띄워도 회차는 한 번에 하나씩 처리합니다. 처리량을 늘리려면 워커 구조를 바꿔야 합니다. |
+| 상태 확인 | `/healthz`는 로그인 없이 응답합니다. 로드밸런서 상태 검사에 사용하세요. |
+
 ### 개발 검증
 
 PostgreSQL 스키마와 파일로 분리한 쿼리는 SQLFluff로 포맷합니다. 프로젝트 루트에서 `uv run --locked sqlfluff format ct/services`를 실행하면 `.sql` 파일을 정리하고, `uv run --locked sqlfluff lint ct/services`로 결과를 검사할 수 있습니다.
